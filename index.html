@@ -359,6 +359,9 @@ const GOAL={LEAD_GENERATION:"actions:onsite_conversion.lead_grouped",QUALITY_LEA
   PROFILE_VISIT:"profile_visit_view",VISIT_INSTAGRAM_PROFILE:"profile_visit_view",PROFILE_AND_PAGE_ENGAGEMENT:"profile_visit_view"};
 const indLbl=i=>i==="?"?"Resultados":IND[i]?.[1]||(i?String(i).replace(/^actions:/,"").replace(/^offsite_conversion\.fb_pixel_/,"").replace(/_/g," "):"Conversões múltiplas");
 const indCpr=i=>IND[i]?.[2]||"resultado";
+/* 29/11: conversões múltiplas → um número por tipo de resultado (ex.: 50 leads · 30 visitas) */
+function rbyCell(rb){const L=Object.entries(rb).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]);if(!L.length)return'<span class="muted">—</span><span class="sub2">Conversões múltiplas</span>';
+  return L.slice(0,3).map(([k,v])=>`<div style="white-space:nowrap">${num(v)} <span class="sub2" style="display:inline">${esc(indLbl(k).toLowerCase())}</span></div>`).join("")+(L.length>3?'<span class="sub2">+'+(L.length-3)+' tipos</span>':"")}
 function rtype(adsetId,row){if(row&&row.res_ind)return row.res_ind;const a=S.ent[adsetId];const g=a?.optimization_goal;
   if(g==="OFFSITE_CONVERSIONS"||g==="VALUE"){const o=S.ent[a.campaign_id]?.objective||"";return /SALES|CONVERSIONS|PRODUCT/.test(o)?"actions:omni_purchase":"actions:lead"}
   return GOAL[g]||"?"}/* "?" = objetivo sem equivalente conhecido: mostra "—", nunca um número inventado */
@@ -375,7 +378,7 @@ function rvalue(rt,row){if(row.res_ind===rt&&row.res!=null&&+row.res_dias===+row
 const COLS={
   status:{t:"Veiculação",g:"Entrega",l:1,v:r=>r._st,f:(v,r)=>stCell(r)},
   budget:{t:"Orçamento",g:"Entrega",v:r=>r._budget??-1,f:(v,r)=>budgetCell(r)},
-  results:{t:"Resultados",g:"Desempenho",v:r=>r.results,f:(v,r)=>r.rtype===undefined?'<span class="muted">—</span>':`${v==null||v===0?'<span class="muted" title="'+(v===0?"Sem resultados no período":r.rtype?"A Meta não devolveu este resultado para todo o período":"Tipos de resultado diferentes")+'">—</span>':num(v)}<span class="sub2">${esc(indLbl(r.rtype))}</span>`},
+  results:{t:"Resultados",g:"Desempenho",v:r=>r.results??(r.rby?Object.values(r.rby).reduce((a,b)=>a+b,0):null),f:(v,r)=>r.rtype===null&&r.results==null&&r.rby&&Object.keys(r.rby).length?rbyCell(r.rby):r.rtype===undefined?'<span class="muted">—</span>':`${v==null||v===0?'<span class="muted" title="'+(v===0?"Sem resultados no período":r.rtype?"A Meta não devolveu este resultado para todo o período":"Tipos de resultado diferentes")+'">—</span>':num(v)}<span class="sub2">${esc(indLbl(r.rtype))}</span>`},
   cpr:{t:"Custo por resultado",g:"Desempenho",v:r=>r.results?(r.rtype==="reach"?r.spend/r.results*1000:r.spend/r.results):null,f:(v,r)=>r.rtype===undefined?'<span class="muted">—</span>':`${money(v,r.cur)}<span class="sub2">${r.rtype?"Por "+esc(indCpr(r.rtype)):""}</span>`},
   spend:{t:"Valor usado",g:"Desempenho",v:r=>r.spend,f:(v,r)=>money(v,r.cur)},
   impressions:{t:"Impressões",g:"Entrega",v:r=>r.impressions,f:num},
@@ -509,12 +512,17 @@ function aggregate(){const by={account:{},campaign:{},adset:{},ad:{}};
   for(const r of S.daily){if(S.acct!=="all"&&r.account_id!==S.acct)continue;/* as linhas já vêm do período certo de cada conta */
     const rt=rtype(r.adset_id,r),rv=rt?rvalue(rt,r):null;
     for(const[lv,id]of[["account",r.account_id],["campaign",r.campaign_id],["adset",r.adset_id],["ad",r.ad_id]]){const o=by[lv][id]||(by[lv][id]={results:0,rtypes:new Set()});
-      for(const m of MET)o[m]=(o[m]||0)+(+r[m]||0);o.rtypes.add(rt);if(rv==null)o.rnull=true;else o.results+=rv}}
+      for(const m of MET)o[m]=(o[m]||0)+(+r[m]||0);o.rtypes.add(rt);if(rv==null)o.rnull=true;else o.results+=rv;
+      if(rt&&rt!=="?"&&rv)(o.rby||(o.rby={}))[rt]=(o.rby[rt]||0)+rv}}/* 29/11: soma por tipo, para mostrar quando há conversões múltiplas */
   return by}
-function acctEnt(a){const act=Object.values(S.ent).filter(x=>x.level==="campaign"&&x.account_id===a.account_id&&effStatus(x)==="ACTIVE").length;
+/* 29/11: campanha "ativa" só conta se pode entregar: estado ativo, sem fim passado e com pelo menos um conjunto ativo sem fim passado
+   (a Meta deixa campanhas antigas como ACTIVE com os conjuntos terminados; o Filipe tinha 129) */
+function vivas(){if(S._vvK===S.ent)return S._vv;const now=new Date(),ok=e=>effStatus(e)==="ACTIVE"&&!(e.stop_time&&new Date(e.stop_time)<now)&&!["ARCHIVED","DELETED"].includes(e.effective_status);
+  const v=new Set();for(const a of Object.values(S.ent))if(a.level==="adset"&&ok(a)){const c=S.ent[a.campaign_id];if(c&&ok(c))v.add(c.id)}S._vv=v;S._vvK=S.ent;return v}
+function acctEnt(a){const V=vivas();const act=Object.values(S.ent).filter(x=>x.level==="campaign"&&x.account_id===a.account_id&&V.has(x.id)).length;
   return{id:a.account_id,level:"account",account_id:a.account_id,name:a.client,_a:a,_active:act,status:act?"ACTIVE":"PAUSED",effective_status:act?"ACTIVE":"PAUSED"}}
 function acctBudget(acc){let t=0;const E=Object.values(S.ent);
-  for(const c of E){if(c.level!=="campaign"||c.account_id!==acc||effStatus(c)!=="ACTIVE")continue;
+  const V=vivas();for(const c of E){if(c.level!=="campaign"||c.account_id!==acc||!V.has(c.id))continue;
     if(c.daily_budget){t+=+c.daily_budget;continue}
     for(const a of E)if(a.level==="adset"&&a.campaign_id===c.id&&effStatus(a)==="ACTIVE"&&a.daily_budget)t+=+a.daily_budget}
   return t}
@@ -529,7 +537,7 @@ function rows(){const by=aggregate(),lv=S.level,adsetOf={};if(lv==="campaign")fo
     if(parentSel&&parentSel.size&&!parentSel.has(e[parentKey]))continue;
     if(q&&!(e.name||"").toLowerCase().includes(q)&&!(acc[e.account_id]?.client||"").toLowerCase().includes(q))continue;
     const m=by[lv][e.id]||{};const r={level:lv,_e:e,id:e.id,cur:acc[e.account_id]?.currency||"EUR",client:acc[e.account_id]?.client||e.account_id,results:0};
-    for(const k of MET)r[k]=m[k]||0;
+    for(const k of MET)r[k]=m[k]||0;r.rby=m.rby;
     if(m.rtypes){r.rtype=m.rtypes.size===1?[...m.rtypes][0]:null;r.results=m.rtypes.size===1&&r.rtype&&!m.rnull?m.results:null;
       if((lv==="campaign"&&mixedCamps().has(e.id))||(lv==="account"&&acctMixed(by,e.id))){r.rtype=null;r.results=null}}
     else{r.rtype=lv==="account"?undefined:rtype(lv==="adset"?e.id:lv==="ad"?e.adset_id:adsetOf[e.id],{})||undefined;r.results=0}
@@ -611,7 +619,7 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
   const T=totals(R,lv);
   const curs=new Set(R.map(r=>r.cur));
   $("#tbl tfoot").innerHTML=`<tr><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l">Resultados de ${R.length} ${R.length===1?{account:"cliente",campaign:"campanha",adset:"conjunto",ad:"anúncio"}[lv]:{account:"clientes",campaign:"campanhas",adset:"conjuntos",ad:"anúncios"}[lv]}${T._scope?' <span class="muted" title="Como no Gestor da Meta: o total inclui itens excluídos ou arquivados que tiveram entrega no período">ⓘ</span>':""}${curs.size>1?' <span class="muted">(moedas mistas)</span>':""}</td>${showCli?"<td></td>":""}
-    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if((k==="results"||k==="cpr")&&!T.rtype)return`<td class="muted">—${k==="results"?'<span class="sub2">Conversões múltiplas</span>':""}</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
+    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if(k==="results"&&!T.rtype){const rb={};for(const r of R)for(const[t,v]of Object.entries(r.rby||{}))rb[t]=(rb[t]||0)+v;return`<td>${rbyCell(rb)}</td>`}if(k==="cpr"&&!T.rtype)return`<td class="muted">—</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
   $("#cov").innerHTML=isM()?"":covWarn();
   renderCards(R,cols,lv);
   // tabs chips

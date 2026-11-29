@@ -912,8 +912,22 @@ async function refreshDaily(){if(!S.demo){S.loading=true;S.loadErr=null;render()
     try{await loadDaily()}catch(e){S.loadErr=e.message||String(e)}finally{S.loading=false}}render()}
 
 /* ---------- arranque ---------- */
+/* 29/11: abre na hora com a última fotografia guardada (IndexedDB) e atualiza por trás */
+const SNAP={db:null,open(){return this.db||(this.db=new Promise((ok,ko)=>{try{const r=indexedDB.open("gerenciador",1);r.onupgradeneeded=()=>r.result.createObjectStore("s");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}catch(e){ko(e)}}))},
+  async get(){try{const db=await this.open();return await new Promise(ok=>{const q=db.transaction("s").objectStore("s").get("snap");q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}},
+  async put(v){try{const db=await this.open();db.transaction("s","readwrite").objectStore("s").put(v,"snap")}catch(e){}}};
 async function start(){$("#login").classList.add("hide");$("#app").classList.remove("hide");
-  S.loading=true;try{await loadAll()}catch(e){S.loadErr=e.message||String(e)}finally{S.loading=false}
+  let fromSnap=false;
+  if(!S.demo){const sn=await SNAP.get();
+    if(sn&&Date.now()-sn.t<36e5*24&&sn.accounts&&sn.accounts.length&&sn.dailyKeyRange===JSON.stringify([S.preset,S.since,S.until,S.acct,new Date().toDateString()])){
+      S.accounts=sn.accounts;S.ent=Object.fromEntries(sn.ent.map(x=>[x.id,x]));S.daily=sn.daily;S.dailyKey=sn.dailyKey;S.drafts=sn.drafts||[];S.check=sn.check||[];
+      if(sn.reach){S.reach=sn.reach;S.reachKey=sn.reachKey}fromSnap=true;S.loading=false;
+      if(S.acct!=="all"&&!S.accounts.find(a=>a.account_id===S.acct))S.acct="all";render();toast("Dados de "+new Date(sn.t).toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"})+" · a atualizar…")}}
+  if(!fromSnap)S.loading=true;
+  try{await loadAll();
+    if(!S.demo)SNAP.put({t:Date.now(),accounts:S.accounts,ent:Object.values(S.ent).filter(x=>!S.fullEnt||x.effective_status!=="ARCHIVED"&&x.effective_status!=="DELETED").slice(0,8000),daily:S.daily,dailyKey:S.dailyKey,
+      dailyKeyRange:JSON.stringify([S.preset,S.since,S.until,S.acct,new Date().toDateString()]),drafts:S.drafts,check:S.check,reach:S.reach,reachKey:S.reachKey})}
+  catch(e){if(!fromSnap)S.loadErr=e.message||String(e)}finally{S.loading=false}
   if(!S.demo&&!S.loadErr&&!S.accounts.length){$("#tw").innerHTML=`<div class="empty">Esta conta não é administradora ou ainda não há dados.</div>`;return}
   if(S.acct!=="all"&&!S.accounts.find(a=>a.account_id===S.acct))S.acct="all";render();poll()}
 (async()=>{

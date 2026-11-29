@@ -140,6 +140,22 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--blue);cursor:poin
 .prev{border-top:1px solid var(--line2);background:#f7f8fa;padding:12px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 .prev iframe{border:none;width:340px;height:560px;background:#fff;border-radius:8px}
 .prev .wait{color:var(--ink2);padding:20px}
+/* 26/11 pop-ups de detalhe (anúncio / conjunto) */
+.det .sec{border:1px solid var(--line);border-radius:8px;margin-bottom:12px;overflow:hidden}
+.det .sec h3{margin:0;font-size:13px;padding:9px 12px;background:#f7f8fa;border-bottom:1px solid var(--line2)}
+.det table.kv2{width:100%;border-collapse:collapse;font-size:13px}
+.det table.kv2 td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--line2);vertical-align:top}
+.det table.kv2 td:first-child{width:38%;color:var(--ink2)}
+.det table.kv2 tr:last-child td{border-bottom:none}
+.det .chips{display:flex;flex-wrap:wrap;gap:6px}.det .chips span{background:#eef3ff;border-radius:12px;padding:2px 9px;font-size:12px}
+.det .chips span.x{background:#fdecea}
+.det .pvtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.det .pvtabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.det .pvwrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.det .pvwrap iframe{border:none;width:360px;height:640px;background:#fff;border-radius:8px}
+.det .txt{white-space:pre-wrap;font-size:13px;line-height:1.45}
+.det .wait{color:var(--ink2);padding:24px;text-align:center}
+@media (max-width:760px){.det .pvwrap iframe{width:100%;height:600px}}
 .prev .seen{display:flex;gap:8px;align-items:center;font-weight:600}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap}
 .thumbs img{width:64px;height:64px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
@@ -148,6 +164,8 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--blue);cursor:poin
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1c1e21;color:#fff;padding:10px 16px;border-radius:8px;z-index:60;box-shadow:var(--shadow)}
 .empty{padding:40px;text-align:center;color:var(--ink2)}
 .err-acc{color:var(--red);font-size:11px}
+.covw{background:#fff8e1;border:1px solid var(--draftline);border-top:none;color:#6b4e00;padding:7px 12px;font-size:12px}
+.cards .covw{border:1px solid var(--draftline);border-radius:8px;margin:0 2px 10px}
 .cards,.msort,.brk,#sheetBg,.sm-only{display:none}
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:29}
 /* ---------- mobile (só abaixo de 760px; o PC fica igual) ---------- */
@@ -272,6 +290,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--blue);cursor:poin
       <div class="dd"><button class="btn" id="colBtn" title="Colunas">▥<span class="lg"> Colunas: <b id="colName">Desempenho</b></span></button><div class="menu hide" id="colMenu"></div></div>
       <div class="dd"><button class="btn" id="dateBtn" title="Período">📅<span class="lg"> <span id="dateLbl"></span></span></button><div class="menu hide" id="dateMenu"></div></div>
     </div>
+    <div id="cov"></div>
     <div class="tablewrap" id="tw"><table id="tbl"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
     <div class="cards" id="cards"></div>
   </div>
@@ -293,11 +312,19 @@ const S={sb:null,demo:typeof DEMO!=="undefined"?DEMO:null,accounts:[],ent:{},dai
   preset:LS.get("preset","last_7d"),since:null,until:null,cols:LS.get("cols","perf"),custom:LS.get("custom",null)};
 
 /* ---------- datas ---------- */
-const tzToday=()=>{const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Lisbon"}).format(new Date());return new Date(p+"T00:00:00")};
+/* 24/11: cada conta usa o seu fuso (como o Gestor da Meta). Sem conta escolhida, o rótulo usa o fuso da maioria. */
+const tzToday=tz=>{let p;try{p=new Intl.DateTimeFormat("en-CA",{timeZone:tz||"Europe/Lisbon"}).format(new Date())}catch(e){p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Lisbon"}).format(new Date())}return new Date(p+"T00:00:00")};
+const accTz=id=>(S.accounts.find(a=>a.account_id===id)||{}).tz||"Europe/Lisbon";
+function mainTz(){if(S.acct!=="all")return accTz(S.acct);const c={};for(const a of S.accounts){const t=a.tz||"Europe/Lisbon";c[t]=(c[t]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1])[0]?.[0]||"Europe/Lisbon"}
+const rangeAcc=id=>range(S.preset,accTz(id));
+/* grupos de contas com o mesmo intervalo de datas (fusos diferentes podem dar dias diferentes) */
+function rangeGroups(){const accs=S.acct==="all"?S.accounts.map(a=>a.account_id):[S.acct];const g={};
+  for(const a of accs){const[s,u]=rangeAcc(a);(g[s+"|"+u]=g[s+"|"+u]||{s,u,accs:[]}).accs.push(a)}
+  const out=Object.values(g).sort((x,y)=>y.accs.length-x.accs.length);if(!out.length){const[s,u]=range(S.preset);out.push({s,u,accs:[]})}return out}
 const iso=d=>d.toISOString().slice(0,10);
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const PRESETS=[["today","Hoje"],["yesterday","Ontem"],["last_7d","Últimos 7 dias"],["last_14d","Últimos 14 dias"],["last_30d","Últimos 30 dias"],["this_month","Este mês"],["last_month","Mês passado"],["max","Máximo"]];
-function range(p){const t=tzToday();let a,b=t;
+function range(p,tz){const t=tzToday(tz||mainTz());let a,b=t;
   switch(p){case"today":a=t;break;case"yesterday":a=b=addD(t,-1);break;case"last_7d":a=addD(t,-7);b=addD(t,-1);break;
   case"last_14d":a=addD(t,-14);b=addD(t,-1);break;case"last_30d":a=addD(t,-30);b=addD(t,-1);break;
   case"this_month":a=new Date(t.getFullYear(),t.getMonth(),1);break;
@@ -314,24 +341,45 @@ const nf3=new Intl.NumberFormat("pt-PT",{minimumFractionDigits:3,maximumFraction
 const pct=v=>v==null||!isFinite(v)?"—":nf2.format(v)+"%",num=v=>v==null||!isFinite(v)?"—":nf0.format(v),dec=v=>v==null||!isFinite(v)?"—":nf2.format(v);
 
 /* ---------- resultados ---------- */
-const GOAL={LEAD_GENERATION:"leads",QUALITY_LEAD:"leads",CONVERSATIONS:"messages",LINK_CLICKS:"link_clicks",LANDING_PAGE_VIEWS:"lpv",
-  REACH:"reach",IMPRESSIONS:"impressions",THRUPLAY:"video_views",POST_ENGAGEMENT:"video_views",OFFSITE_CONVERSIONS:"conv",VALUE:"purchases"};
-const RLBL={leads:"Leads",messages:"Conversas",link_clicks:"Cliques no link",lpv:"Visualizações da página",reach:"Alcance",impressions:"Impressões",video_views:"Visualizações",purchases:"Compras"};
-function rtype(adsetId,row){let g=GOAL[S.ent[adsetId]?.optimization_goal]||null;
-  if(g==="conv")g=row.purchases>0?"purchases":"leads";
-  if(!g){const c=S.ent[S.ent[adsetId]?.campaign_id];const o=c?.objective||"";
-    g=o.includes("LEAD")?"leads":o.includes("SALES")?"purchases":o.includes("TRAFFIC")?"link_clicks":o.includes("AWARENESS")?"reach":o.includes("ENGAGEMENT")?(row.messages>0?"messages":"video_views"):"leads"}
-  return g}
+/* 24/11: "Resultados" = o que a Meta chama resultado (campo results dos insights: indicador + valor), guardado pelo sync em res/res_ind.
+   Quando a Meta não o devolve (ex.: formulários instantâneos) ou o dia é antigo, usa-se a métrica equivalente ao objetivo de otimização.
+   Indicador desconhecido sem valor guardado -> null ("—"), nunca um número inventado. */
+const IND={"actions:onsite_conversion.lead_grouped":["leads","Leads (formulário)","Lead (formulário)"],"actions:lead":["leads","Leads","lead"],
+  "actions:offsite_conversion.fb_pixel_lead":["leads","Leads no site","lead no site"],"actions:onsite_web_lead":["leads","Leads no site","lead no site"],
+  "profile_visit_view":["ig_visits","Visitas ao perfil do Instagram","visita ao perfil do Instagram"],"video_thruplay_watched_actions":[null,"ThruPlays","ThruPlay"],
+  "reach":["reach","Alcance","1000 pessoas alcançadas"],"impressions":["impressions","Impressões","impressão"],
+  "actions:link_click":["link_clicks","Cliques na ligação","clique na ligação"],"actions:omni_landing_page_view":["lpv","Visualizações da página de destino","visualização da página"],
+  "actions:landing_page_view":["lpv","Visualizações da página de destino","visualização da página"],
+  "actions:offsite_conversion.fb_pixel_purchase":["purchases","Compras no site","compra"],"actions:omni_purchase":["purchases","Compras","compra"],"actions:purchase":["purchases","Compras","compra"],
+  "actions:onsite_conversion.messaging_conversation_started_7d":["messages","Conversas por mensagem iniciadas","conversa"],
+  "actions:video_view":["video_views","Visualizações de vídeo de 3 segundos","visualização"]};
+const GOAL={LEAD_GENERATION:"actions:onsite_conversion.lead_grouped",QUALITY_LEAD:"actions:onsite_conversion.lead_grouped",
+  CONVERSATIONS:"actions:onsite_conversion.messaging_conversation_started_7d",LINK_CLICKS:"actions:link_click",LANDING_PAGE_VIEWS:"actions:omni_landing_page_view",
+  REACH:"reach",IMPRESSIONS:"impressions",THRUPLAY:"video_thruplay_watched_actions",VIDEO_VIEWS:"actions:video_view",
+  PROFILE_VISIT:"profile_visit_view",VISIT_INSTAGRAM_PROFILE:"profile_visit_view",PROFILE_AND_PAGE_ENGAGEMENT:"profile_visit_view"};
+const indLbl=i=>i==="?"?"Resultados":IND[i]?.[1]||(i?String(i).replace(/^actions:/,"").replace(/^offsite_conversion\.fb_pixel_/,"").replace(/_/g," "):"Conversões múltiplas");
+const indCpr=i=>IND[i]?.[2]||"resultado";
+function rtype(adsetId,row){if(row&&row.res_ind)return row.res_ind;const a=S.ent[adsetId];const g=a?.optimization_goal;
+  if(g==="OFFSITE_CONVERSIONS"||g==="VALUE"){const o=S.ent[a.campaign_id]?.objective||"";return /SALES|CONVERSIONS|PRODUCT/.test(o)?"actions:omni_purchase":"actions:lead"}
+  return GOAL[g]||"?"}/* "?" = objetivo sem equivalente conhecido: mostra "—", nunca um número inventado */
+/* Campanha com conjuntos de objetivos de otimização diferentes = "Conversões múltiplas" no Gestor (mesmo que só um tenha tido entrega) */
+function mixedCamps(){if(S._mcK===S.ent)return S._mc;const g={};for(const x of Object.values(S.ent))if(x.level==="adset"&&x.effective_status!=="DELETED"&&x.optimization_goal)(g[x.campaign_id]=g[x.campaign_id]||new Set()).add(x.optimization_goal);
+  S._mc=new Set(Object.entries(g).filter(([c,v])=>v.size>1).map(([c])=>c));S._mcK=S.ent;return S._mc}
+/* conta com alguma campanha mista e com entrega no período = mista */
+function acctMixed(by,acc){const mc=mixedCamps();for(const[c,m]of Object.entries(by.campaign))if(mc.has(c)&&(m.impressions>0||m.spend>0)&&(S.ent[c]||{}).account_id===acc)return true;return false}
+/* valor do resultado de uma linha (um anúncio no período) */
+function rvalue(rt,row){if(row.res_ind===rt&&row.res!=null&&+row.res_dias===+row.dias)return +row.res;const c=IND[rt]?.[0];
+  if(!c)return null;if(c==="reach")return 0;/* alcance: vem do período inteiro, ver rows() */return +row[c]||0}
 
 /* ---------- colunas ---------- */
 const COLS={
   status:{t:"Veiculação",g:"Entrega",l:1,v:r=>r._st,f:(v,r)=>stCell(r)},
   budget:{t:"Orçamento",g:"Entrega",v:r=>r._budget??-1,f:(v,r)=>budgetCell(r)},
-  results:{t:"Resultados",g:"Desempenho",v:r=>r.results,f:(v,r)=>`${num(v)}<span class="sub2">${esc(r.rtype?RLBL[r.rtype]:"Vários")}</span>`},
-  cpr:{t:"Custo por resultado",g:"Desempenho",v:r=>r.results?r.spend/r.results:null,f:(v,r)=>`${money(v,r.cur)}<span class="sub2">${r.rtype?"Por "+RLBL[r.rtype].toLowerCase().replace(/s$/,""):""}</span>`},
+  results:{t:"Resultados",g:"Desempenho",v:r=>r.results,f:(v,r)=>r.rtype===undefined?'<span class="muted">—</span>':`${v==null||v===0?'<span class="muted" title="'+(v===0?"Sem resultados no período":r.rtype?"A Meta não devolveu este resultado para todo o período":"Tipos de resultado diferentes")+'">—</span>':num(v)}<span class="sub2">${esc(indLbl(r.rtype))}</span>`},
+  cpr:{t:"Custo por resultado",g:"Desempenho",v:r=>r.results?(r.rtype==="reach"?r.spend/r.results*1000:r.spend/r.results):null,f:(v,r)=>r.rtype===undefined?'<span class="muted">—</span>':`${money(v,r.cur)}<span class="sub2">${r.rtype?"Por "+esc(indCpr(r.rtype)):""}</span>`},
   spend:{t:"Valor usado",g:"Desempenho",v:r=>r.spend,f:(v,r)=>money(v,r.cur)},
   impressions:{t:"Impressões",g:"Entrega",v:r=>r.impressions,f:num},
-  reach:{t:"Alcance",g:"Entrega",v:r=>r.reach,f:v=>v==null?'<span class="muted" title="A pedir à Meta">…</span>':num(v)},
+  reach:{t:"Alcance",g:"Entrega",v:r=>r.reach,f:v=>v===undefined?'<span class="muted" title="O alcance não se soma: as mesmas pessoas podem estar em várias linhas">—</span>':v==null?'<span class="muted" title="A pedir à Meta">…</span>':num(v)},
   freq:{t:"Frequência",g:"Entrega",v:r=>r.reach?r.impressions/r.reach:null,f:dec},
   cpm:{t:"CPM",g:"Entrega",v:r=>r.impressions?r.spend/r.impressions*1000:null,f:(v,r)=>money(v,r.cur)},
   link_clicks:{t:"Cliques no link",g:"Cliques",v:r=>r.link_clicks,f:num},
@@ -420,38 +468,48 @@ async function pageAll(tbl,cols,mod){/* conta e puxa as páginas em paralelo (6 
 async function loadAll(){
   if(S.demo){S.accounts=S.demo.accounts;S.ent=Object.fromEntries(S.demo.entities.map(e=>[e.id,e]));S.daily=S.demo.daily;S.drafts=S.demo.drafts||[];return}
   const hot=!S.fullEnt;
-  const [a,e,dr]=await Promise.all([pageAll("ads_accounts","*"),pageAll(hot?"ads_entities_hot":"ads_entities","*",q=>q.order("id")).catch(()=>pageAll("ads_entities","*",q=>q.order("id"))),
-    pageAll("ads_drafts","*",q=>q.in("state",["draft","queued","publishing","error"])).catch(()=>[]),loadDaily()]);
-  S.accounts=a;S.ent=Object.fromEntries(e.map(x=>[x.id,x]));S.drafts=dr;await loadReach();
+  S.accounts=await pageAll("ads_accounts","*");/* primeiro as contas: o período depende do fuso de cada uma */
+  const [e,dr]=await Promise.all([pageAll(hot?"ads_entities_hot":"ads_entities","*",q=>q.order("id")).catch(()=>pageAll("ads_entities","*",q=>q.order("id"))),
+    pageAll("ads_drafts","*",q=>q.in("state",["draft","queued","publishing","error"])).catch(()=>[]),loadDaily()]);S.ent=Object.fromEntries(e.map(x=>[x.id,x]));S.drafts=dr;await loadReach();
   S.check=await pageAll("ads_check","*").catch(()=>[]);
   if(hot&&!S.bgEnt){S.bgEnt=true;setTimeout(async()=>{try{const all=await pageAll("ads_entities","*",q=>q.order("id"));for(const x of all)S.ent[x.id]=x;S.fullEnt=true;render()}catch(_){}finally{S.bgEnt=false}},50)}}
 async function loadDaily(){if(S.demo)return;
-  const[s,u]=range(S.preset);const acc=S.acct==="all"?null:S.acct;let out=[];
-  for(let i=0;;i+=1000){const{data,error}=await S.sb.rpc("ads_period",{s,u,acc}).range(i,i+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break}
-  S.daily=out;S.dailyKey=s+u+S.acct;if(S.accounts&&S.accounts.length)await loadReach()}
-async function loadReach(){if(S.demo)return;const[s,u]=range(S.preset);S.reach={};S.reachKey=s+u;
-  const rows=await pageAll("ads_reach","level,entity_id,reach,impressions,fetched_at",q=>{q=q.eq("since",s).eq("until",u).order("entity_id");return S.acct!=="all"?q.eq("account_id",S.acct):q}).catch(()=>[]);
-  for(const x of rows)S.reach[x.level+":"+x.entity_id]=x;
-  const accs=S.acct==="all"?S.accounts.filter(a=>!a.error).map(a=>a.account_id):[S.acct];
-  const falta=accs.some(a=>!S.reach["account:"+a]&&(S.daily||[]).some(r=>r.account_id===a&&+r.impressions>0));
-  if(falta)askReach(s,u)}
-async function askReach(s,u){const key=s+u+S.acct;if(S.reachAsk===key)return;S.reachAsk=key;
-  try{const{data,error}=await S.sb.from("ads_reach_req").insert({account_id:S.acct||"all",since:s,until:u}).select().single();if(error)throw error;
-    const t0=Date.now();while(Date.now()-t0<300000){await new Promise(r=>setTimeout(r,4000));
+  /* um pedido por grupo de fuso: o grupo maior pede tudo de uma vez, os outros só as suas contas */
+  const G=rangeGroups();let out=[];
+  for(const[gi,g]of G.entries()){const accs=gi===0&&S.acct==="all"?[null]:g.accs;
+    for(const acc of accs){const keep=new Set(g.accs);
+      for(let i=0;;i+=1000){const{data,error}=await S.sb.rpc("ads_period",{s:g.s,u:g.u,acc}).range(i,i+999);if(error)throw error;
+        out=out.concat((data||[]).filter(r=>!keep.size||keep.has(r.account_id)));if(!data||data.length<1000)break}}}
+  S.daily=out;S.dailyKey=JSON.stringify(G.map(g=>g.s+g.u))+S.acct;if(S.accounts&&S.accounts.length)await loadReach()}
+async function loadReach(){if(S.demo)return;const G=rangeGroups();const key=JSON.stringify(G.map(g=>g.s+g.u))+S.acct;const R={};
+  for(const[gi,g]of G.entries()){const one=g.accs.length===1;
+    const rows=await pageAll("ads_reach","account_id,level,entity_id,reach,impressions,fetched_at",q=>{q=q.eq("since",g.s).eq("until",g.u).order("entity_id");return one?q.eq("account_id",g.accs[0]):q}).catch(()=>[]);
+    const keep=new Set(g.accs);for(const x of rows)if(keep.has(x.account_id))R[x.level+":"+x.entity_id]=x}
+  S.reach=R;S.reachKey=key;
+  for(const[gi,g]of G.entries()){const accs=g.accs.filter(a=>!(S.accounts.find(x=>x.account_id===a)||{}).error);
+    const falta=accs.filter(a=>!R["account:"+a]&&(S.daily||[]).some(r=>r.account_id===a&&+r.impressions>0));
+    if(!falta.length)continue;
+    if(S.acct==="all"&&gi===0&&falta.length>1)askReach("all",g.s,g.u,key);else for(const a of falta)askReach(a,g.s,g.u,key)}}
+async function askReach(acc,s,u,key){const k2=acc+s+u;S.reachAsk=S.reachAsk||new Set();S.reachDone=S.reachDone||new Set();if(S.reachAsk.has(k2)||S.reachDone.has(k2))return;S.reachAsk.add(k2);
+  try{const{data,error}=await S.sb.from("ads_reach_req").insert({account_id:acc,since:s,until:u}).select().single();if(error)throw error;
+    /* "Todos os clientes" com intervalo novo pode levar 10+ min (4 níveis x 15 contas); vai atualizando a cada 20 s */
+    const t0=Date.now();let last=0;while(Date.now()-t0<1800000){await new Promise(r=>setTimeout(r,4000));
       const{data:r}=await S.sb.from("ads_reach_req").select("result").eq("id",data.id).single();
-      if(r&&r.result&&/^(ok|erro)/.test(r.result)){if(S.reachKey===s+u){await loadReach();render()}return}}}
-  catch(e){console.warn("alcance",e)}finally{if(S.reachAsk===key)S.reachAsk=null}}
+      const done=r&&r.result&&/^(ok|erro)/.test(r.result);
+      if((done||Date.now()-last>20000)&&S.reachKey===key){last=Date.now();await loadReach();render()}
+      if(done){S.reachDone.add(k2);return}}}
+  catch(e){console.warn("alcance",e)}finally{S.reachAsk.delete(k2)}}
 async function loadDrafts(){if(S.demo)return;const{data}=await S.sb.from("ads_drafts").select("*").in("state",["draft","queued","publishing","error","published"]).order("created_at");
   const now=Date.now();S.drafts=(data||[]).filter(d=>d.state!=="published"||now-new Date(d.published_at)<10*60e3)}
 
 /* ---------- agregação ---------- */
 const MET=["spend","impressions","reach","clicks","link_clicks","lpv","leads","messages","purchases","purchase_value","video_views","checkouts","ig_follows","ig_visits"];
 const EXT=["checkouts","ig_follows","ig_visits"];
-function aggregate(){const[s,u]=range(S.preset);const by={account:{},campaign:{},adset:{},ad:{}};
-  for(const r of S.daily){if(r.day<s||r.day>u)continue;if(S.acct!=="all"&&r.account_id!==S.acct)continue;
-    const rt=rtype(r.adset_id,r);
+function aggregate(){const by={account:{},campaign:{},adset:{},ad:{}};
+  for(const r of S.daily){if(S.acct!=="all"&&r.account_id!==S.acct)continue;/* as linhas já vêm do período certo de cada conta */
+    const rt=rtype(r.adset_id,r),rv=rt?rvalue(rt,r):null;
     for(const[lv,id]of[["account",r.account_id],["campaign",r.campaign_id],["adset",r.adset_id],["ad",r.ad_id]]){const o=by[lv][id]||(by[lv][id]={results:0,rtypes:new Set()});
-      for(const m of MET)o[m]=(o[m]||0)+(+r[m]||0);const rv=(rt==="impressions"?+r.impressions:+r[rt]||0);o.results+=rv;o.rtypes.add(rt);(o.rsp||(o.rsp={}))[rt]=(o.rsp[rt]||0)+(+r.spend||0);(o.rres||(o.rres={}))[rt]=(o.rres[rt]||0)+rv}}
+      for(const m of MET)o[m]=(o[m]||0)+(+r[m]||0);o.rtypes.add(rt);if(rv==null)o.rnull=true;else o.results+=rv}}
   return by}
 function acctEnt(a){const act=Object.values(S.ent).filter(x=>x.level==="campaign"&&x.account_id===a.account_id&&effStatus(x)==="ACTIVE").length;
   return{id:a.account_id,level:"account",account_id:a.account_id,name:a.client,_a:a,_active:act,status:act?"ACTIVE":"PAUSED",effective_status:act?"ACTIVE":"PAUSED"}}
@@ -460,7 +518,7 @@ function acctBudget(acc){let t=0;const E=Object.values(S.ent);
     if(c.daily_budget){t+=+c.daily_budget;continue}
     for(const a of E)if(a.level==="adset"&&a.campaign_id===c.id&&effStatus(a)==="ACTIVE"&&a.daily_budget)t+=+a.daily_budget}
   return t}
-function rows(){const by=aggregate(),lv=S.level,acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));const q=S.q.toLowerCase();
+function rows(){const by=aggregate(),lv=S.level,adsetOf={};if(lv==="campaign")for(const x of Object.values(S.ent))if(x.level==="adset"&&!adsetOf[x.campaign_id])adsetOf[x.campaign_id]=x.id;const _u=0,acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));const q=S.q.toLowerCase();
   const parentSel=lv==="adset"?S.sel.campaign:lv==="ad"?(S.sel.adset.size?S.sel.adset:S.sel.campaign):null;
   const parentKey=lv==="adset"?"campaign_id":lv==="ad"?(S.sel.adset.size?"adset_id":"campaign_id"):null;
   const out=[];
@@ -471,8 +529,13 @@ function rows(){const by=aggregate(),lv=S.level,acc=Object.fromEntries(S.account
     if(parentSel&&parentSel.size&&!parentSel.has(e[parentKey]))continue;
     if(q&&!(e.name||"").toLowerCase().includes(q)&&!(acc[e.account_id]?.client||"").toLowerCase().includes(q))continue;
     const m=by[lv][e.id]||{};const r={level:lv,_e:e,id:e.id,cur:acc[e.account_id]?.currency||"EUR",client:acc[e.account_id]?.client||e.account_id,results:0};
-    for(const k of MET)r[k]=m[k]||0;r.results=m.rtypes&&m.rtypes.size>1?null:(m.results||0);r.rtype=m.rtypes&&m.rtypes.size===1?[...m.rtypes][0]:(m.rtypes||lv==="account"?null:rtype(lv==="adset"?e.id:lv==="ad"?e.adset_id:Object.values(S.ent).find(x=>x.level==="adset"&&x.campaign_id===e.id)?.id,{}));
-    if(!S.demo){const x=S.reach&&S.reach[lv+":"+e.id];r.reach=x?+x.reach:(r.impressions>0?null:0)}r._st=effStatus(e)==="ACTIVE"?0:1;r._budget=e.daily_budget||e.lifetime_budget;r._created=e.created_time;r._end=e.stop_time?new Date(e.stop_time):null;
+    for(const k of MET)r[k]=m[k]||0;
+    if(m.rtypes){r.rtype=m.rtypes.size===1?[...m.rtypes][0]:null;r.results=m.rtypes.size===1&&r.rtype&&!m.rnull?m.results:null;
+      if((lv==="campaign"&&mixedCamps().has(e.id))||(lv==="account"&&acctMixed(by,e.id))){r.rtype=null;r.results=null}}
+    else{r.rtype=lv==="account"?undefined:rtype(lv==="adset"?e.id:lv==="ad"?e.adset_id:adsetOf[e.id],{})||undefined;r.results=0}
+    if(!S.demo){const x=S.reach&&S.reach[lv+":"+e.id];const sem=/#200|NOT grant/.test(acc[e.account_id]?.error||"");
+      r.reach=x?+x.reach:(r.impressions>0?(sem?undefined:null):0)}/* conta sem acesso da app: alcance não disponível ("—"), não fica "a pedir" para sempre */
+    if(r.rtype==="reach"&&m.rtypes)r.results=r.reach;/* resultado = alcance: tem de ser o alcance do período, não a soma dos dias */r._st=effStatus(e)==="ACTIVE"?0:1;r._budget=e.daily_budget||e.lifetime_budget;r._created=e.created_time;r._end=e.stop_time?new Date(e.stop_time):null;
     if(lv==="account"){const a=e._a;r._budget=acctBudget(e.account_id);r._st=a.error?2:e._active?0:1;r._nact=e._active;
       if(S.filter==="delivery"&&!(r.impressions>0||e._active))continue;if(S.filter==="active"&&!e._active)continue;out.push(r);continue}
     if(S.filter==="delivery"&&!(r.impressions>0||e.effective_status==="ACTIVE"&&!(r._end&&r._end<new Date())||draftOf(e.id,"status")))continue;
@@ -481,8 +544,44 @@ function rows(){const by=aggregate(),lv=S.level,acc=Object.fromEntries(S.account
   const c=COLS[S.sort.k];const key=S.sort.k==="name"?(r=>(r._e.name||"").toLowerCase()):S.sort.k==="client"?(r=>r.client.toLowerCase()):(r=>{const v=c?c.v(r):0;return v==null?-Infinity:v});
   out.sort((a,b)=>{const x=key(a),y=key(b);return(x>y?1:x<y?-1:0)*S.sort.d});return out}
 
+/* 24/11: histórico ainda não carregado = aviso, nunca zeros silenciosos */
+function covWarn(){if(S.demo)return"";const G=rangeGroups();const out=[];
+  for(const g of G)for(const id of g.accs){const a=S.accounts.find(x=>x.account_id===id);if(!a)continue;
+    if(S.sel.account.size&&S.level!=="account"&&!S.sel.account.has(id))continue;
+    if(!a.hist_desde||g.s<a.hist_desde)out.push(`<b>${esc(a.client)}</b> só tem dados desde ${a.hist_desde?fmtD(a.hist_desde)+" "+a.hist_desde.slice(0,4):"—"}`)}
+  if(!out.length)return"";
+  return`<div class="covw">⚠ Período antes do histórico carregado: ${out.slice(0,6).join(" · ")}${out.length>6?" e mais "+(out.length-6):""}. Os valores dessas contas antes dessa data ainda não estão incluídos (o histórico está a ser carregado).</div>`}
+
+/* ---------- rodapé (como o Gestor da Meta) ----------
+   Sem pesquisa e com o filtro "Com veiculação" ou "Tudo", o Gestor mostra o total de todo o âmbito (conta, ou campanha/conjunto escolhido),
+   incluindo itens excluídos/arquivados; o alcance é o alcance do âmbito (sem duplicar pessoas). Com pesquisa ou "Ativos", soma as linhas. */
+function scopeOf(lv){if(S.q||S.filter==="active")return null;
+  const one=s=>s&&s.size===1?[...s][0]:null;
+  if(lv==="account")return S.sel.account.size?null:{kind:"all"};
+  if(lv==="campaign"){if(S.acct!=="all")return{kind:"account",id:S.acct};const a=one(S.sel.account);return a?{kind:"account",id:a}:(S.sel.account.size?null:{kind:"all"})}
+  if(lv==="adset"){if(S.sel.campaign.size)return one(S.sel.campaign)?{kind:"campaign",id:one(S.sel.campaign)}:null;return scopeOf("campaign")}
+  if(lv==="ad"){if(S.sel.adset.size)return one(S.sel.adset)?{kind:"adset",id:one(S.sel.adset)}:null;return scopeOf("adset")}}
+function totals(R,lv){const T={level:lv,_e:{},results:0,cur:R[0]?.cur||"EUR"};const sc=S.demo?null:scopeOf(lv);
+  let src=R;
+  if(sc){/* linhas de todo o âmbito, com os itens escondidos pelo filtro */
+    const by=aggregate();const keyLv={all:"account",account:"account",campaign:"campaign",adset:"adset"}[sc.kind];
+    const ids=sc.kind==="all"?(S.acct==="all"?S.accounts.map(a=>a.account_id):[S.acct]):[sc.id];
+    src=ids.map(id=>{const m=by[keyLv][id]||{};const o={};for(const k of MET)o[k]=m[k]||0;
+      o.rtype=m.rtypes?(m.rtypes.size===1?[...m.rtypes][0]:null):undefined;
+      if(o.rtype&&((keyLv==="account"&&acctMixed(by,id))||(keyLv==="campaign"&&mixedCamps().has(id))))o.rtype=null;o.results=m.rtypes&&m.rtypes.size===1&&!m.rnull?m.results:(m.rtypes?null:0);
+      const x=S.reach&&S.reach[keyLv+":"+id];const ac=S.accounts.find(a=>a.account_id===(keyLv==="account"?id:(S.ent[id]||{}).account_id))||{};
+      o.reach=x?+x.reach:(o.impressions>0?(/#200|NOT grant/.test(ac.error||"")?undefined:null):0);if(o.rtype==="reach")o.results=o.reach;return o});
+    T._scope=true}
+  for(const k of MET)T[k]=src.reduce((s,r)=>s+(+r[k]||0),0);
+  if(!S.demo){if(sc)T.reach=src.some(r=>r.reach===undefined)?undefined:src.some(r=>r.reach===null)?null:src.reduce((s,r)=>s+r.reach,0);/* várias contas: soma das contas */
+    else T.reach=R.length===1?R[0].reach:undefined}
+  const rts=new Set(src.filter(r=>r.rtype!==undefined&&(r.results||r.impressions)).map(r=>r.rtype));T.rtype=rts.size===1?[...rts][0]:null;
+  T.results=T.rtype&&!src.some(r=>r.rtype===T.rtype&&r.results==null)?src.reduce((s,r)=>s+(r.results||0),0):null;
+  return T}
+
 /* ---------- render ---------- */
-function render(){const R=(S.loading||S.loadErr)?[]:rows(),cols=colList(),lv=S.level,sel=S.sel[lv];const all=S.acct==="all";const showCli0=all&&lv!=="account";
+function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until,S.sort.k,S.sort.d,...Object.values(S.sel).map(x=>[...x].join())].join("|");if(vk!==S.vk){S.vk=vk;S.lim=300}
+  const R=(S.loading||S.loadErr)?[]:rows(),cols=colList(),lv=S.level,sel=S.sel[lv];const all=S.acct==="all";const showCli0=all&&lv!=="account";
   const ar=k=>S.sort.k===k?`<span class="ar">${S.sort.d>0?"▲":"▼"}</span>`:"";
   const lvName={account:"Cliente",campaign:"Campanha",adset:"Conjunto de anúncios",ad:"Anúncio"}[lv];
   $("#tbl thead").innerHTML=`<tr><th class="c-chk"><input type="checkbox" id="chkAll" ${R.length&&R.every(r=>sel.has(r.id))?"checked":""}></th><th class="c-tog">Ativar</th>
@@ -491,7 +590,8 @@ function render(){const R=(S.loading||S.loadErr)?[]:rows(),cols=colList(),lv=S.l
   if(!R.length){$("#tbl tbody").innerHTML=`<tr><td colspan="${cols.length+(showCli0?4:3)}" class="empty" style="text-align:center">${S.loading?'<b>A carregar os dados do período…</b>':S.loadErr?'<b style="color:#c0392b">Não consegui carregar os dados: '+esc(S.loadErr)+'</b><br><button class="btn" id="retryLoad" style="margin-top:8px">Tentar de novo</button>':'Nada para mostrar com estes filtros. Experimente "Tudo" ou outro período.'}</td></tr>`;$("#tbl tfoot").innerHTML="";}
   else{
   const showCli=all&&lv!=="account";
-  $("#tbl tbody").innerHTML=R.map(r=>{const e=r._e;
+  const LIM=S.lim||300,RV=R.slice(0,LIM);/* desenha 300 linhas de cada vez (milhares de linhas congelavam a página); os totais usam todas */
+  $("#tbl tbody").innerHTML=RV.map(r=>{const e=r._e;
     if(lv==="account")return`<tr data-id="${e.id}" class="${sel.has(e.id)?"sel":""}"><td class="c-chk"><input type="checkbox" data-chk="${e.id}" ${sel.has(e.id)?"checked":""}></td>
       <td class="c-tog"><span class="muted">—</span></td>
       <td class="c-name"><div class="nm"><div class="tx"><a data-name="${e.id}" title="${esc(e.name)}">${esc(e.name)}</a><div class="cli">act_${esc(e.id)}</div>
@@ -505,28 +605,128 @@ function render(){const R=(S.loading||S.loadErr)?[]:rows(),cols=colList(),lv=S.l
     return`<tr data-id="${e.id}" class="${sel.has(e.id)?"sel":""} ${dr?"drafted":""}"><td class="c-chk"><input type="checkbox" data-chk="${e.id}" ${sel.has(e.id)?"checked":""}></td>
       <td class="c-tog"><span class="tg ${on?"on":""} ${blocked?"dis":""}" data-tog="${e.id}" title="${on?"Desativar":"Ativar"}"></span></td>
       <td class="c-name"><div class="nm">${thumb}<div class="tx"><a data-name="${e.id}" title="${esc(nm)}">${esc(nm)}</a>${nd?'<span class="dpill">NOME EM RASCUNHO</span>':""}
-      ${all?"":`<div class="cli">${esc(e.id)}</div>`}<div class="acts">${drill}<span data-ren="${e.id}">Editar nome</span><span data-copy="${e.id}">Copiar ID</span></div></div></div></td>
+      ${all?"":`<div class="cli">${esc(e.id)}</div>`}<div class="acts">${drill}${lv==="ad"||lv==="adset"?`<span data-det="${e.id}">${lv==="ad"?"Ver anúncio":"Configurações"}</span>`:""}<span data-ren="${e.id}">Editar nome</span><span data-copy="${e.id}">Copiar ID</span></div></div></div></td>
       ${showCli?`<td class="l">${esc(r.client)}</td>`:""}
-      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`}).join("");
-  const T={level:lv,_e:{},results:0,cur:R[0]?.cur||"EUR"};for(const k of MET)T[k]=R.reduce((s,r)=>s+r[k],0);
-  if(!S.demo){const one=S.acct!=="all"&&(!S.q)&&(S.filter==="all"||!S.filter);
-   if(lv==="account")T.reach=R.some(r=>r.reach==null)?null:R.reduce((s,r)=>s+r.reach,0);
-   else if(one){const x=S.reach&&S.reach["account:"+S.acct];T.reach=x?+x.reach:null}else T.reach=R.length===1?R[0].reach:null}
-  const rts=new Set(R.filter(r=>r.results).map(r=>r.rtype));T.rtype=rts.size===1?[...rts][0]:null;T.results=T.rtype?R.reduce((s,r)=>s+r.results,0):null;
+      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`}).join("")+(R.length>LIM?`<tr><td colspan="${cols.length+(showCli?4:3)}" style="text-align:center"><button class="btn" id="more">Mostrar mais ${Math.min(300,R.length-LIM)} (de ${R.length})</button></td></tr>`:"");
+  const T=totals(R,lv);
   const curs=new Set(R.map(r=>r.cur));
-  $("#tbl tfoot").innerHTML=`<tr><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l">Resultados de ${R.length} ${lv==="account"?"clientes":lv==="campaign"?"campanhas":lv==="adset"?"conjuntos":"anúncios"}${curs.size>1?' <span class="muted">(moedas mistas)</span>':""}</td>${showCli?"<td></td>":""}
-    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if((k==="results"||k==="cpr")&&!T.rtype)return`<td class="muted">—</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
+  $("#tbl tfoot").innerHTML=`<tr><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l">Resultados de ${R.length} ${R.length===1?{account:"cliente",campaign:"campanha",adset:"conjunto",ad:"anúncio"}[lv]:{account:"clientes",campaign:"campanhas",adset:"conjuntos",ad:"anúncios"}[lv]}${T._scope?' <span class="muted" title="Como no Gestor da Meta: o total inclui itens excluídos ou arquivados que tiveram entrega no período">ⓘ</span>':""}${curs.size>1?' <span class="muted">(moedas mistas)</span>':""}</td>${showCli?"<td></td>":""}
+    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if((k==="results"||k==="cpr")&&!T.rtype)return`<td class="muted">—${k==="results"?'<span class="sub2">Conversões múltiplas</span>':""}</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
+  $("#cov").innerHTML=isM()?"":covWarn();
   renderCards(R,cols,lv);
   // tabs chips
   for(const l of["account","campaign","adset","ad"]){const n=S.sel[l].size,ch=$("#chip-"+l);ch.classList.toggle("hide",!n);ch.innerHTML=n?`${n} selecionado${n>1?"s":""} <u data-clr="${l}">✕</u>`:""}
   $$(".tab").forEach(t=>t.classList.toggle("on",t.dataset.l===lv));
   $$("#stPills .pill").forEach(p=>p.classList.toggle("on",p.dataset.flt===S.filter));
-  const[s,u]=range(S.preset);$("#dateLbl").textContent=(PRESETS.find(p=>p[0]===S.preset)?.[1]||"Personalizado")+": "+(s===u?fmtD(s):fmtD(s)+" – "+fmtD(u));
+  const[s,u]=range(S.preset);$("#dateLbl").textContent=(PRESETS.find(p=>p[0]===S.preset)?.[1]||"Personalizado")+": "+(s===u?fmtD(s):fmtD(s)+" – "+fmtD(u))+(S.accounts.length&&rangeGroups().length>1?" (no fuso de cada conta)":"");
   $("#colName").textContent=S.cols==="custom"?"Personalizado":PRESETCOLS[S.cols][0];
   const pend=S.drafts.filter(d=>["draft","error"].includes(d.state)).length;$("#pubN").textContent=pend;$("#pubBtn").disabled=!S.drafts.length;
   const a=S.accounts.find(x=>x.account_id===S.acct);$("#acctName").textContent=a?a.client:"Todos os clientes";$("#acctSub").textContent=a?"act_"+a.account_id:S.accounts.length+" contas";
   showAgo();
 }
+
+/* ---------- 26/11 pop-ups: anúncio (prévia + criativo) e conjunto (configurações) ---------- */
+const OPT={OFFSITE_CONVERSIONS:"Conversões no site",LEAD_GENERATION:"Leads (formulário instantâneo)",QUALITY_LEAD:"Leads de maior qualidade",LINK_CLICKS:"Cliques no link",LANDING_PAGE_VIEWS:"Visualizações da página de destino",REACH:"Alcance",IMPRESSIONS:"Impressões",THRUPLAY:"ThruPlay",POST_ENGAGEMENT:"Interação com a publicação",PROFILE_VISIT:"Visitas ao perfil",CONVERSATIONS:"Conversas",VALUE:"Valor das conversões",ENGAGED_USERS:"Utilizadores envolvidos",VISIT_INSTAGRAM_PROFILE:"Visitas ao perfil do Instagram",AD_RECALL_LIFT:"Recordação do anúncio"};
+const OBJ={OUTCOME_LEADS:"Leads",OUTCOME_SALES:"Vendas",OUTCOME_TRAFFIC:"Tráfego",OUTCOME_ENGAGEMENT:"Interação",OUTCOME_AWARENESS:"Reconhecimento",OUTCOME_APP_PROMOTION:"Promoção de app",LINK_CLICKS:"Tráfego (antigo)",CONVERSIONS:"Conversões (antigo)",LEAD_GENERATION:"Leads (antigo)",MESSAGES:"Mensagens (antigo)",REACH:"Alcance (antigo)",POST_ENGAGEMENT:"Interação (antigo)"};
+const BID={LOWEST_COST_WITHOUT_CAP:"Maior volume",LOWEST_COST_WITH_BID_CAP:"Limite de lance",COST_CAP:"Limite de custo por resultado",LOWEST_COST_WITH_MIN_ROAS:"ROAS mínimo"};
+const POS={facebook:"Facebook",instagram:"Instagram",audience_network:"Audience Network",messenger:"Messenger",threads:"Threads",
+  feed:"Feed",right_hand_column:"Coluna da direita",marketplace:"Marketplace",video_feeds:"Feeds de vídeo",story:"Stories",search:"Pesquisa",instream_video:"Vídeos in-stream",facebook_reels:"Reels",facebook_reels_overlay:"Anúncios sobre Reels",profile_feed:"Feed do perfil",notification:"Notificações",
+  stream:"Feed",explore:"Explorar",explore_home:"Página inicial do Explorar",reels:"Reels",profile_reels:"Reels do perfil",ig_search:"Resultados da pesquisa",classic:"Nativo, banner e intersticial",rewarded_video:"Vídeo com recompensa",messenger_home:"Início do Messenger",sponsored_messages:"Mensagens patrocinadas",threads_stream:"Feed do Threads"};
+const CTA={LEARN_MORE:"Saber mais",SIGN_UP:"Registar",CONTACT_US:"Contacte-nos",SEND_MESSAGE:"Enviar mensagem",WHATSAPP_MESSAGE:"Enviar mensagem no WhatsApp",APPLY_NOW:"Candidatar-se",BOOK_TRAVEL:"Reservar",GET_QUOTE:"Pedir orçamento",SHOP_NOW:"Comprar",DOWNLOAD:"Transferir",SUBSCRIBE:"Subscrever",CALL_NOW:"Ligar",GET_OFFER:"Obter oferta",NO_BUTTON:"Sem botão",VIEW_INSTAGRAM_PROFILE:"Ver perfil do Instagram",ORDER_NOW:"Encomendar"};
+const yes=v=>v?"Sim":"Não";
+const STT={ACTIVE:"Ativo",PAUSED:"Desativado",CAMPAIGN_PAUSED:"Campanha desativada",ADSET_PAUSED:"Conjunto desativado",DELETED:"Eliminado",ARCHIVED:"Arquivado",IN_PROCESS:"Em processamento",WITH_ISSUES:"Com problemas",DISAPPROVED:"Rejeitado",PENDING_REVIEW:"Em análise",PENDING_BILLING_INFO:"Falta pagamento"};
+const DST={WEBSITE:"Site",ON_AD:"Formulário instantâneo",WHATSAPP:"WhatsApp",MESSENGER:"Messenger",INSTAGRAM_DIRECT:"Instagram Direct",INSTAGRAM_PROFILE:"Perfil do Instagram",FACEBOOK:"Facebook",APP:"App",PHONE_CALL:"Chamadas",MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP:"Mensagens (vários)",UNDEFINED:""};
+const tr=(k,v)=>v==null||v===""||(Array.isArray(v)&&!v.length)?"":`<tr><td>${esc(k)}</td><td>${v}</td></tr>`;
+const chips=(a,x)=>`<div class="chips">${a.map(v=>`<span class="${x?"x":""}">${esc(v)}</span>`).join("")}</div>`;
+const sec=(t,rows)=>rows.trim()?`<div class="sec"><h3>${esc(t)}</h3><table class="kv2">${rows}</table></div>`:"";
+function dtTxt(t){if(!t)return"";const d=new Date(t);return isNaN(d)?esc(t):d.toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})}
+function pvFrame(p){if(!p)return`<div class="wait">Sem prévia</div>`;if(p.erro)return`<div class="wait">Sem prévia neste formato<br><span class="muted">${esc(p.erro)}</span></div>`;
+  const m=/src="([^"]+)"/.exec(p.html||"");const u=m?m[1].replace(/&amp;/g,"&"):"";
+  return /^https:\/\/(business|www)\.facebook\.com\//.test(u)?`<iframe src="${esc(u)}" scrolling="yes"></iframe>`:`<div class="wait">Sem prévia</div>`}
+async function getDet(e,force){/* 26/11 v2: o Poco pré-carrega os ativos de 6 em 6 h; usa o último guardado (até 7 h) e só pede à Meta se não houver ou se carregar em Atualizar */
+  if(!force){const{data:old}=await S.sb.from("ads_detail_req").select("id,result,data,done_at").eq("entity_id",e.id).eq("result","ok").gte("done_at",new Date(Date.now()-7*3600e3).toISOString()).order("done_at",{ascending:false}).limit(1);
+  if(old&&old.length)return old[0];}
+  const{data:rq,error}=await S.sb.from("ads_detail_req").insert({account_id:e.account_id,level:e.level,entity_id:e.id}).select("id").single();if(error)throw error;
+  for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,750));if(S.detOpen!==e.id)return null;
+    const{data:r}=await S.sb.from("ads_detail_req").select("id,result,data,done_at").eq("id",rq.id).single();if(r&&r.done_at)return r}
+  throw new Error("O servidor não respondeu em 90 s. Tente de novo daqui a pouco.")}
+async function openDet(id,force){const e=S.ent[id];if(!e)return;S.detOpen=id;const LV={ad:"Anúncio",adset:"Conjunto de anúncios"}[e.level];
+  $("#modal").innerHTML=`<div class="ov" id="ov"><div class="mod det"><header><h2>${esc(e.name)}</h2><span class="muted">${LV} · ${esc(e.id)}</span><div class="spacer"></div><button class="btn ghost" id="mClose">✕</button></header>
+    <div class="body" id="detBody"><div class="wait">A ler ${e.level==="ad"?"o anúncio":"as configurações"} na Meta… (só leitura)</div></div>
+    <footer><span class="muted">Só consulta: nada aqui altera a Meta.</span><div class="spacer"></div><button class="btn" data-detf="${esc(e.id)}" title="Ler outra vez na Meta">↻ Atualizar</button><button class="btn" data-copy="${esc(e.id)}">Copiar ID</button></footer></div></div>`;
+  if(S.demo){$("#detBody").innerHTML=`<div class="wait">Modo demo: sem dados da Meta.</div>`;return}
+  try{const r=await getDet(e,force);if(!r||S.detOpen!==id)return;
+    if(r.result!=="ok"||!r.data)throw new Error((r.result||"").replace(/^erro /,""));
+    $("#detBody").innerHTML=e.level==="ad"?detAd(r.data,e):detAdset(r.data,e);
+    if(e.level==="ad"&&!r.data.previews)loadPv(e,id);/* pré-carregado sem prévias: pede-as agora, o resto já está à vista */
+    const ag=$("#detBody").insertAdjacentHTML("beforeend",`<div class="muted" style="font-size:12px">Lido na Meta ${agoTxt(r.done_at)}.</div>`)}
+  catch(ex){if(S.detOpen===id)$("#detBody").innerHTML=`<div class="warn">Não consegui ler: ${esc(ex.message||ex)}</div>`}}
+async function loadPv(e,id){try{const r=await getDet(e,true);if(S.detOpen!==id||!r||r.result!=="ok")return;S.detPv=r.data.previews||[];
+  const i0=Math.max(0,S.detPv.findIndex(p=>p.html));S.detLinks.share=r.data.preview_shareable_link||S.detLinks.share;
+  $("#pvTabs").innerHTML=S.detPv.map((p,i)=>`<button class="btn sm ${i===i0?"on":""}" data-pv="${i}">${esc(p.nome)}</button>`).join("");$("#pvBox").innerHTML=pvFrame(S.detPv[i0]);$("#pvLinks").innerHTML=pvLinks(i0)}
+  catch(ex){if(S.detOpen===id)$("#pvBox").innerHTML=`<div class="wait">Não consegui a prévia: ${esc(ex.message||ex)}</div>`}}
+function pvUrl(p){const m=/src="([^"]+)"/.exec(p?.html||"");return m?m[1].replace(/&amp;/g,"&"):""}
+function pvLinks(i){const L=S.detLinks||{},u=pvUrl(S.detPv[i]),b=(t,v)=>v?`<button class="btn sm" data-copyl="${esc(v)}">${t}</button>`:"";
+  return b("Copiar link do post (Instagram)",L.ig)+b("Copiar link do post (Facebook)",L.fb)+b("Copiar link da prévia (todos os posicionamentos)",L.share)+b("Copiar link deste posicionamento",u)}
+function detAd(d,e){const c=d.creative||{},os=c.object_story_spec||{},ld=os.link_data||{},vd=os.video_data||{},af=c.asset_feed_spec||{};
+  S.detPv=(d.previews||[]);const okI=S.detPv.findIndex(p=>p.html);const i0=okI<0?0:okI;
+  const body=c.body||ld.message||vd.message||(af.bodies||[]).map(b=>b.text).join("\n— — —\n");
+  const title=c.title||ld.name||vd.title||(af.titles||[]).map(b=>b.text).join(" | ");
+  const desc=ld.description||(af.descriptions||[]).map(b=>b.text).join(" | ");
+  const cta=c.call_to_action_type||ld.call_to_action?.type||vd.call_to_action?.type||(af.call_to_action_types||[])[0];
+  const link=ld.link||vd.call_to_action?.value?.link||c.link_url||(af.link_urls||[]).map(l=>l.website_url).join(" | ");
+  const ig=c.instagram_permalink_url;S.detLinks={ig,fb:c.effective_object_story_id?"https://www.facebook.com/"+c.effective_object_story_id:"",share:d.preview_shareable_link||""};
+  return`<div class="pvwrap"><div><div class="pvtabs" id="pvTabs">${S.detPv.map((p,i)=>`<button class="btn sm ${i===i0?"on":""}" data-pv="${i}">${esc(p.nome)}</button>`).join("")}</div><div id="pvBox">${d.previews?pvFrame(S.detPv[i0]):'<div class="wait" style="width:340px">A carregar a prévia da Meta…</div>'}</div><div id="pvLinks" class="chips" style="margin-top:10px;max-width:380px">${pvLinks(i0)}</div></div>
+    <div style="flex:1;min-width:280px">
+    ${sec("Anúncio",tr("Estado",esc(STT[d.effective_status]||d.effective_status||d.status))+tr("Campanha",esc(d.campaign?.name||""))+tr("Conjunto",esc(d.adset?.name||""))+tr("Criado",dtTxt(d.created_time)))}
+    ${sec("Criativo",tr("Texto principal",body?`<div class="txt">${esc(body)}</div>`:"")+tr("Título",esc(title||""))+tr("Descrição",esc(desc||""))+tr("Botão",esc(CTA[cta]||cta||""))
+      +tr("Link de destino",link?`<a href="${esc(link.split(" | ")[0])}" target="_blank" rel="noopener">${esc(link)}</a>`:"")+tr("Parâmetros de URL",esc(c.url_tags||""))
+      +tr("Publicação",ig?`<a href="${esc(ig)}" target="_blank" rel="noopener">Ver no Instagram</a>`:"")+tr("Tipo",c.video_id||vd.video_id?"Vídeo":(os.link_data?.child_attachments?"Carrossel":af.bodies?"Dinâmico (vários textos)":"Imagem / publicação"))+tr("ID do criativo",esc(c.id||"")))}
+    </div></div>`}
+function detAdset(d,e){const t=d.targeting||{},cp=d.campaign||{},acc=S.accounts.find(a=>a.account_id===e.account_id),cur=acc?.currency;
+  const g=t.geo_locations||{},ex=t.excluded_geo_locations||{};
+  const geo=[...(g.countries||[]),...(g.regions||[]).map(r=>r.name),...(g.cities||[]).map(c=>c.name+(c.radius?` (+${c.radius} ${c.distance_unit==="mile"?"mi":"km"})`:"")),...(g.zips||[]).map(z=>z.name||z.key),
+    ...(g.custom_locations||[]).map(c=>(c.name||c.address_string||`${(+c.latitude).toFixed(3)}, ${(+c.longitude).toFixed(3)}`)+` (+${c.radius} ${c.distance_unit==="mile"?"mi":"km"})`),...(g.places||[]).map(p=>p.name)];
+  const geoEx=[...(ex.countries||[]),...(ex.regions||[]).map(r=>r.name),...(ex.cities||[]).map(c=>c.name),...(ex.custom_locations||[]).map(c=>c.name||c.address_string||"local")];
+  const lt={home:"Vive aqui",recent:"Esteve aqui recentemente",travel_in:"Está a viajar aqui",frequently_in:"Está aqui com frequência"};
+  const ints=[];for(const f of t.flexible_spec||[])for(const[k,v]of Object.entries(f))if(Array.isArray(v))ints.push(...v.map(x=>x.name||x.id));
+  const exInts=[];for(const[k,v]of Object.entries(t.exclusions||{}))if(Array.isArray(v))exInts.push(...v.map(x=>x.name||x.id));
+  const pp=t.publisher_platforms;const auto=!pp;
+  const posRows=auto?tr("Posicionamentos","<b>Advantage+ (automáticos)</b>"):tr("Plataformas",chips(pp.map(x=>POS[x]||x)))
+    +tr("Facebook",(t.facebook_positions||[]).length?chips(t.facebook_positions.map(x=>POS[x]||x)):"")+tr("Instagram",(t.instagram_positions||[]).length?chips(t.instagram_positions.map(x=>POS[x]||x)):"")
+    +tr("Audience Network",(t.audience_network_positions||[]).length?chips(t.audience_network_positions.map(x=>POS[x]||x)):"")+tr("Messenger",(t.messenger_positions||[]).length?chips(t.messenger_positions.map(x=>POS[x]||x)):"")
+    +tr("Dispositivos",(t.device_platforms||[]).length?chips(t.device_platforms.map(x=>x==="mobile"?"Telemóvel":x==="desktop"?"Computador":x)):"");
+  const bud=d.daily_budget?money(d.daily_budget/100,cur)+" por dia":d.lifetime_budget?money(d.lifetime_budget/100,cur)+" total":cp.daily_budget?money(cp.daily_budget/100,cur)+" por dia (orçamento da campanha)":cp.lifetime_budget?money(cp.lifetime_budget/100,cur)+" total (orçamento da campanha)":"";
+  const attr=(d.attribution_spec||[]).map(a=>`${a.window_days} dia${a.window_days>1?"s":""} após ${a.event_type==="CLICK_THROUGH"?"clique":a.event_type==="VIEW_THROUGH"?"visualização":"interação (vídeo)"}`).join(", ");
+  const po=d.promoted_object||{};const adv=t.targeting_automation?.advantage_audience;
+  const learn=d.learning_stage_info?.status;
+  return`${sec("Campanha",tr("Nome",esc(cp.name||""))+tr("Objetivo",esc(OBJ[cp.objective]||cp.objective||""))+tr("Categoria especial",(cp.special_ad_categories||[]).filter(x=>x!=="NONE").map(x=>({HOUSING:"Habitação",EMPLOYMENT:"Emprego",CREDIT:"Crédito",FINANCIAL_PRODUCTS_SERVICES:"Produtos financeiros",ISSUES_ELECTIONS_POLITICS:"Política"}[x]||x)).join(", "))+tr("Orçamento na campanha (CBO)",cp.daily_budget||cp.lifetime_budget?"Sim":"Não"))}
+    ${sec("Conjunto",tr("Estado",esc(STT[d.effective_status]||d.effective_status||d.status))+tr("Orçamento",bud)+tr("Otimização",esc(OPT[d.optimization_goal]||d.optimization_goal||""))+tr("Evento de conversão",esc(po.custom_event_type||po.custom_conversion_id||"")+(po.pixel_id?` <span class="muted">(píxel ${esc(po.pixel_id)})</span>`:""))
+      +tr("Página",po.page_id?esc(po.page_id):"")+tr("Destino",esc(DST[d.destination_type]??d.destination_type??""))+tr("Estratégia de lance",esc(BID[d.bid_strategy||cp.bid_strategy]||d.bid_strategy||cp.bid_strategy||""))+tr("Limite de lance/custo",d.bid_amount?money(d.bid_amount/100,cur):"")
+      +tr("Cobrança",esc(d.billing_event==="IMPRESSIONS"?"Impressões":d.billing_event||""))+tr("Janela de atribuição",esc(attr))+tr("Início",dtTxt(d.start_time))+tr("Fim",d.end_time?dtTxt(d.end_time):"Sem data de fim")
+      +tr("Criativo dinâmico",d.is_dynamic_creative?"Sim":"")+tr("Fase de aprendizagem",learn?esc({LEARNING:"Em aprendizagem",SUCCESS:"Concluída",FAIL:"Aprendizagem limitada"}[learn]||learn):""))}
+    ${sec("Público",tr("Público Advantage+",adv==null?"":adv?"Ligado (a Meta pode ir além das sugestões)":"Desligado")+tr("Localizações",geo.length?chips(geo):"")+tr("Tipo de localização",(g.location_types||[]).map(x=>lt[x]||x).join(", "))+tr("Localizações excluídas",geoEx.length?chips(geoEx,1):"")
+      +tr("Idade",t.age_min||t.age_max?`${t.age_min||18} – ${t.age_max>=65?"65+":t.age_max||"65+"}`:"")+tr("Sexo",t.genders?.length?t.genders.map(x=>x===1?"Homens":"Mulheres").join(", "):"Todos")
+      +tr("Idiomas",(t.locales||[]).length?t.locales.join(", "):"")+tr("Públicos personalizados",(t.custom_audiences||[]).length?chips(t.custom_audiences.map(a=>a.name||a.id)):"")
+      +tr("Públicos excluídos",(t.excluded_custom_audiences||[]).length?chips(t.excluded_custom_audiences.map(a=>a.name||a.id),1):"")+tr("Interesses / comportamentos",ints.length?chips(ints):"")+tr("Excluir pessoas com",exInts.length?chips(exInts,1):""))}
+    ${sec("Posicionamentos",posRows)}${regrasSec(d.regras,cur)}`}
+const RST={ENABLED:"Ativa",DISABLED:"Desativada",HAS_ISSUES:"Com problemas",DELETED:"Eliminada"};
+const RNV={ADSET:"Conjunto",AD:"Anúncio",CAMPAIGN:"Campanha"};
+const RAC={PAUSE:"Pausar",UNPAUSE:"Ativar",NOTIFICATION:"Só avisar",CHANGE_BUDGET:"Alterar orçamento",CHANGE_BID:"Alterar lance",REBALANCE_BUDGET:"Redistribuir orçamento",ROTATE:"Rodar",PING_ENDPOINT:"Avisar sistema externo"};
+const RTP={TODAY:"hoje",YESTERDAY:"ontem",LAST_2_DAYS:"hoje + ontem",LAST_3_DAYS:"últimos 3 dias",LAST_7_DAYS:"últimos 7 dias",LAST_14_DAYS:"últimos 14 dias",LAST_30_DAYS:"últimos 30 dias",LIFETIME:"todo o período",MAXIMUM:"máximo",THIS_MONTH:"este mês",LAST_MONTH:"mês passado"};
+const RSC={SEMI_HOURLY:"De 30 em 30 min",HOURLY:"De hora a hora",DAILY:"1x por dia",CUSTOM:"Horário personalizado",CONTINUOUSLY:"Contínuo"};
+const RFD={spent:["Valor gasto",1],cpa:["Custo por resultado",1],cost_per_lead_fb:["Custo por lead",1],cpc:["CPC",1],cpm:["CPM",1],cost_per_link_click:["Custo por clique no link",1],daily_budget:["Orçamento diário",1],lifetime_budget:["Orçamento total",1],
+  results:["Resultados"],impressions:["Impressões"],reach:["Alcance"],frequency:["Frequência"],ctr:["CTR (%)"],link_ctr:["CTR do link (%)"],leadgen:["Leads"],website_purchase_roas:["ROAS"],hours_since_creation:["Horas desde a criação"],budget_reset_period:["Período do orçamento"]};
+const ROP={GREATER_THAN:">",LESS_THAN:"<",EQUAL:"=",NOT_EQUAL:"≠",IN_RANGE:"entre",NOT_IN_RANGE:"fora de",IN:"em",NOT_IN:"não em"};
+function regrasSec(R,cur){if(!R||!R.length)return sec("Regras automáticas",tr("Regras","Nenhuma regra apanha este conjunto"));
+  return`<div class="sec"><h3>Regras automáticas (${R.length})</h3><table class="kv2">${R.map(r=>{const f=(r.evaluation_spec?.filters||[]);
+    const tp=f.find(x=>x.field==="time_preset");
+    const cond=f.filter(x=>!["entity_type","id","adset.id","campaign.id","time_preset"].includes(x.field)).map(x=>{const m=RFD[x.field]||[x.field];const fmt=v=>m[1]?money(+v/100,cur):esc(v);
+      const v=Array.isArray(x.value)?x.value.map(fmt).join(" e "):fmt(x.value);return`${esc(m[0])} ${ROP[x.operator]||esc(x.operator)} ${v}`}).join("<br>");
+    const ex=r.execution_spec||{},op=(ex.execution_options||[]).find(o=>o.field==="change_spec")?.value;
+    const acao=(RAC[ex.execution_type]||esc(ex.execution_type))+(op?` (${op.amount>0?"+":""}${esc(op.amount)}${op.unit==="PERCENTAGE"?"%":" "+(op.unit||"")}${op.limit?`, limite ${money(+op.limit/100,cur)}`:""})`:"");
+    return`<tr><td><b>${esc(r.name)}</b><div class="muted" style="font-size:12px">${RST[r.status]||esc(r.status)} · aplica-se a: ${RNV[r.nivel]||esc(r.nivel||"")}</div></td>
+      <td>${cond||"—"}${tp?`<div class="muted" style="font-size:12px">Período: ${RTP[tp.value]||esc(tp.value)}</div>`:""}<div style="margin-top:4px"><b>→ ${acao}</b> <span class="muted" style="font-size:12px">· ${RSC[r.schedule_spec?.schedule_type]||esc(r.schedule_spec?.schedule_type||"")}</span></div></td></tr>`}).join("")}</table></div>`}
 
 /* ---------- mobile: cartões ---------- */
 const MQ=matchMedia("(max-width:760px)");const isM=()=>MQ.matches;
@@ -542,11 +742,10 @@ function renderCards(R,cols,lv){const el=$("#cards");
   const showBud=cols.includes("budget")&&(lv==="campaign"||lv==="adset");
   const mc=cols.filter(k=>k!=="status"&&!(showBud&&k==="budget"));
   const main=mc.filter(k=>k!=="budget").slice(0,3),rest=mc.filter(k=>!main.includes(k));
-  const curs=new Set(R.map(r=>r.cur)),sp=R.reduce((a,r)=>a+r.spend,0);
-  const rts=new Set(R.filter(r=>r.results).map(r=>r.rtype)),res=rts.size===1?R.reduce((a,r)=>a+(r.results||0),0):null;
-  const sum=`<div class="csum"><b>${R.length} ${lvP}</b><span>${curs.size>1?"Moedas mistas":money(sp,R[0].cur)+" usados"}</span>${res!=null?`<span>${num(res)} ${esc((RLBL[[...rts][0]]||"resultados").toLowerCase())}</span>`:""}<span>${per}</span></div>`;
+  const curs=new Set(R.map(r=>r.cur)),T=totals(R,lv),sp=T.spend,res=T.results;
+  const sum=`<div class="csum"><b>${R.length} ${lvP}</b><span>${curs.size>1?"Moedas mistas":money(sp,R[0].cur)+" usados"}</span>${res!=null&&T.rtype?`<span>${num(res)} ${esc(indLbl(T.rtype).toLowerCase())}</span>`:""}<span>${per}</span></div>${covWarn()}`;
   const cell=(k,r)=>`<div class="kv"><span class="k" title="${esc(COLS[k].t)}">${esc(COLS[k].t)}</span><span class="v">${COLS[k].f(COLS[k].v(r),r)}</span></div>`;
-  el.innerHTML=sum+R.map(r=>{const e=r._e,isA=lv==="account";
+  const LIMC=S.lim||300;el.innerHTML=sum+R.slice(0,LIMC).map(r=>{const e=r._e,isA=lv==="account";
     const nd=isA?null:draftOf(e.id,"name"),nm=nd?nd.new_value:e.name;
     const on=!isA&&effStatus(e)==="ACTIVE",blocked=["DELETED","ARCHIVED"].includes(e.effective_status);
     const dr=!isA&&S.drafts.some(d=>d.entity_id===e.id&&["draft","error"].includes(d.state));
@@ -558,7 +757,7 @@ function renderCards(R,cols,lv){const el=$("#cards");
       ${isA?"":`<span class="tg ${on?"on":""} ${blocked?"dis":""}" data-tog="${e.id}" title="${on?"Desativar":"Ativar"}"></span>`}</div>
       ${main.length?`<div class="kpis">${main.map(k=>cell(k,r)).join("")}</div>`:""}
       ${rest.length?`<details class="more"><summary>Mais ${rest.length} métricas</summary><div class="kgrid">${rest.map(k=>cell(k,r)).join("")}</div></details>`:""}
-      <div class="cact">${drill}${isA?"":`<button class="btn sm ghost" data-ren="${e.id}">Editar nome</button>`}<button class="btn sm ghost" data-copy="${isA?"act_":""}${e.id}">Copiar ID</button></div></div>`}).join("")}
+      <div class="cact">${drill}${lv==="ad"||lv==="adset"?`<button class="btn sm" data-det="${e.id}">${lv==="ad"?"Ver anúncio":"Configurações"}</button>`:""}${isA?"":`<button class="btn sm ghost" data-ren="${e.id}">Editar nome</button>`}<button class="btn sm ghost" data-copy="${isA?"act_":""}${e.id}">Copiar ID</button></div></div>`}).join("")+(R.length>LIMC?`<div style="text-align:center;padding:8px"><button class="btn" id="more">Mostrar mais (${R.length-LIMC} por ver)</button></div>`:"")}
 MQ.addEventListener("change",()=>{if(S.accounts.length)render()});
 
 /* ---------- menus ---------- */
@@ -591,13 +790,23 @@ async function setDraft(e,field,oldV,newV){
 function prevFrame(h){const m=/src="([^"]+)"/.exec(h||"");const u=m?m[1].replace(/&amp;/g,"&"):"";
   return /^https:\/\/(business|www)\.facebook\.com\//.test(u)?`<iframe src="${esc(u)}" scrolling="yes"></iframe>`:`<div class="wait">${esc((h||"").replace(/<[^>]+>/g,""))||"Sem prévia"}</div>`}
 function agoTxt(t){const m=Math.round((Date.now()-new Date(t))/60000);return m<1?"agora mesmo":m<60?"há "+m+" min":m<1440?"há "+Math.floor(m/60)+" h "+(m%60)+" min":"há "+Math.floor(m/1440)+" dia(s)"}
-function showAgo(){const el=$("#sync");if(!el||S.syncing)return;const a=S.accounts.find(x=>x.account_id===S.acct);const ls=a?a.last_sync:S.accounts.map(x=>x.last_sync).filter(Boolean).sort().pop();el.textContent=ls?"Atualizado "+agoTxt(ls):"";
-  const[ps,pu]=range(S.preset);const ck=(S.check||[]).filter(c=>(S.acct==="all"||c.account_id===S.acct)&&c.since===ps&&c.until===pu);if(!ck.length)return;
-  const bad=ck.filter(c=>!c.ok);const nm=id=>(S.accounts.find(a=>a.account_id===id)||{}).client||id;
+function showAgo(){const el=$("#sync");if(!el||S.syncing)return;
+  const vis=S.accounts.filter(x=>S.acct==="all"||x.account_id===S.acct);
+  const viv=vis.filter(x=>!/#200|NOT grant/.test(x.error||""));/* contas sem acesso (dados pelo MCP) não contam aqui */
+  const old=[...viv].sort((x,y)=>String(x.last_sync).localeCompare(String(y.last_sync)))[0];const ls=old&&old.last_sync;/* a mais atrasada decide se os números estão em dia */
+  el.textContent=ls?"Atualizado "+agoTxt(ls)+(viv.length>1?" ("+old.client+", a mais atrasada)":""):"";
+  el.style.color=ls&&Date.now()-new Date(ls)>45*60e3?"#b26a00":"";
+  if(S.preset==="custom"&&!S.since)return;
+  /* só se mostra "Igual à Meta" se TODAS as contas em vista foram conferidas neste mesmo intervalo (no fuso de cada uma) há menos de 3 h */
+  const chk=vis.filter(a=>!/#200|NOT grant/.test(a.error||""));if(!chk.length)return;
+  const st=chk.map(a=>{const[ps,pu]=rangeAcc(a.account_id);const c=(S.check||[]).find(c=>c.account_id===a.account_id&&c.since===ps&&c.until===pu&&Date.now()-new Date(c.checked_at)<3*3600e3);return[a,c]});
+  const bad=st.filter(([a,c])=>c&&!c.ok),ok=st.filter(([a,c])=>c&&c.ok),miss=st.filter(([a,c])=>!c);
   const sp=document.createElement("span");sp.style.marginLeft="8px";
-  if(bad.length){sp.style.color="#c0392b";sp.textContent="⚠ "+(bad.length===1?nm(bad[0].account_id)+" diferente da Meta":bad.length+" contas diferentes da Meta");
-    sp.title=bad.map(c=>nm(c.account_id)+": "+Object.entries((c.detail||{}).dif||{}).map(([k,v])=>k+" "+v.nosso+" vs Meta "+v.meta).join(", ")).join("\n")}
-  else{sp.style.color="#1e8e3e";sp.textContent="✓ Igual à Meta";sp.title="Este período foi conferido com a Meta "+agoTxt(ck.map(c=>c.checked_at).sort()[0])}
+  if(bad.length){sp.style.color="#c0392b";sp.textContent="⚠ "+(bad.length===1?bad[0][0].client+" diferente da Meta":bad.length+" contas diferentes da Meta");
+    sp.title=bad.map(([a,c])=>a.client+": "+Object.entries((c.detail||{}).dif||{}).map(([k,v])=>k+" "+v.nosso+" vs Meta "+v.meta).join(", ")).join("\n")}
+  else if(!miss.length){sp.style.color="#1e8e3e";sp.textContent="✓ Igual à Meta";sp.title="Conferido com a Meta "+agoTxt(ok.map(([a,c])=>c.checked_at).sort()[0])}
+  else if(ok.length){sp.style.color="#606770";sp.textContent="✓ "+ok.length+" de "+st.length+" contas conferidas";sp.title="Por conferir: "+miss.map(([a])=>a.client).join(", ")}
+  else return;
   el.appendChild(sp)}
 setInterval(showAgo,30000);
 async function syncNow(){if(S.demo||S.syncing){toast(S.syncing?"Já está a sincronizar":"Modo demo");return}
@@ -659,6 +868,10 @@ document.addEventListener("click",async ev=>{const t=ev.target;
   const th=t.closest("th[data-s]");if(th){const k=th.dataset.s;S.sort=S.sort.k===k?{k,d:-S.sort.d}:{k,d:k==="name"||k==="client"?1:-1};LS.set("sort",S.sort);render();return}
   if(t.id==="chkAll"){const R=rows(),sel=S.sel[S.level];if(t.checked)R.forEach(r=>sel.add(r.id));else sel.clear();render();return}
   const ck=t.closest("[data-chk]");if(ck){const s=S.sel[S.level],id=ck.dataset.chk;s.has(id)?s.delete(id):s.add(id);render();return}
+  const dt=t.closest("[data-det]")||(S.level==="ad"?t.closest("a[data-name]"):null);if(dt){openDet((dt.dataset.det||dt.dataset.name));return}
+  const df=t.closest("[data-detf]");if(df){openDet(df.dataset.detf,true);return}
+  const cl=t.closest("[data-copyl]");if(cl){try{await navigator.clipboard.writeText(cl.dataset.copyl);toast("Link copiado")}catch(e){prompt("Copie o link:",cl.dataset.copyl)}return}
+  const pvb=t.closest("[data-pv]");if(pvb){$$(".det .pvtabs button").forEach(b=>b.classList.toggle("on",b===pvb));$("#pvBox").innerHTML=pvFrame(S.detPv[+pvb.dataset.pv]);$("#pvLinks").innerHTML=pvLinks(+pvb.dataset.pv);return}
   const dn=t.closest("[data-drill]")||t.closest("a[data-name]");if(dn&&S.level!=="ad"){const id=dn.dataset.drill||dn.dataset.name;S.sel[S.level]=new Set([id]);
     if(S.level==="account"){S.sel.campaign.clear();S.sel.adset.clear()}if(S.level==="campaign")S.sel.adset.clear();S.level={account:"campaign",campaign:"adset",adset:"ad"}[S.level];LS.set("level",S.level);render();$("#tw").scrollTop=0;$("#cards").scrollTop=0;return}
   const cp=t.closest("[data-copy]");if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast("ID copiado")}catch(e){toast(cp.dataset.copy)}return}
@@ -672,11 +885,12 @@ document.addEventListener("click",async ev=>{const t=ev.target;
     const done=async ok=>{const nv=i.value.trim();if(ok&&nv)await setDraft(e,"name",e.name,nv);else render()};
     i.addEventListener("keydown",k=>{if(k.key==="Enter")done(true);if(k.key==="Escape")done(false)});i.addEventListener("blur",()=>done(true));return}
   if(t.closest("#pubBtn")){review();poll();return}
-  if(t.id==="mClose"||t.id==="ov"){$("#modal").innerHTML="";return}
+  if(t.id==="mClose"||t.id==="ov"){S.detOpen=null;$("#modal").innerHTML="";return}
   const ds=t.closest("[data-disc]");if(ds){const d=S.drafts.find(x=>String(x.id)===ds.dataset.disc);if(!S.demo)await S.sb.from("ads_drafts").delete().eq("id",d.id);S.drafts=S.drafts.filter(x=>x!==d);review();render();return}
   if(t.id==="mDiscAll"){const pend=S.drafts.filter(d=>["draft","error"].includes(d.state));if(!S.demo)await S.sb.from("ads_drafts").delete().in("id",pend.map(d=>d.id));S.drafts=S.drafts.filter(d=>!pend.includes(d));review();render();return}
   if(t.id==="mPub"){publish();return}if(t.id==="mCancel"){review();return}if(t.id==="mGo"){await publishGo();return}
   if(t.id==="sortDir"){S.sort={k:S.sort.k,d:-S.sort.d};LS.set("sort",S.sort);render();return}
+  if(t.id==="more"){S.lim=(S.lim||300)+300;render();return}
   if(t.closest&&t.closest("#syncNow")){syncNow();return}if(t.id==="retryLoad"){S.accounts.length?refreshDaily():start();return}
 });
 document.addEventListener("change",async ev=>{const t=ev.target;

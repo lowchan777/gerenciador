@@ -37,7 +37,7 @@ a{color:inherit;text-decoration:none}
 .box h2{font-size:17px;margin:6px 0 14px}
 .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 .kpi{border:1px solid var(--line);border-radius:12px;padding:12px}
-.kpi .v{font-size:24px;margin-top:6px}
+.kpi .v{font-size:21px;margin-top:6px;white-space:nowrap}
 .kpi.ink{background:var(--ink);color:#fff;border-color:var(--ink)}.kpi.ink .mono{color:#b9bcb6}
 .svc{display:grid;gap:8px}
 .svc a{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-weight:600}
@@ -99,10 +99,10 @@ a{color:inherit;text-decoration:none}
    <div class="mono mute">Estado dos serviços</div>
    <h2 class="h">Sistemas</h2>
    <div class="svc">
-    <a href="https://gerenciador.alemdametrica.pt" target="_blank">Gerenciador de anúncios <span class="st" data-ping="https://gerenciador.alemdametrica.pt/"><i></i><em>—</em></span></a>
-    <a href="https://crm.alemdametrica.pt" target="_blank">CRM de leads <span class="st" data-ping="https://crm.alemdametrica.pt/"><i></i><em>—</em></span></a>
-    <a href="https://n8n.alemdametrica.pt" target="_blank">n8n (Poco X3) <span class="st" data-ping="https://n8n.alemdametrica.pt/healthz"><i></i><em>—</em></span></a>
-    <a href="https://alemdametrica.pt" target="_blank">Site público <span class="st" data-ping="https://alemdametrica.pt/api/monitor"><i></i><em>—</em></span></a>
+    <a href="https://gerenciador.alemdametrica.pt" target="_blank">Gerenciador de anúncios <span class="st" data-k2="gerenciador"><i></i><em>—</em></span></a>
+    <a href="https://crm.alemdametrica.pt" target="_blank">CRM de leads <span class="st" data-k2="crm"><i></i><em>—</em></span></a>
+    <a href="https://n8n.alemdametrica.pt" target="_blank">n8n (Poco X3) <span class="st" data-k2="n8n"><i></i><em>—</em></span></a>
+    <a href="https://alemdametrica.pt" target="_blank">Site público <span class="st" data-k2="site"><i></i><em>—</em></span></a>
    </div>
   </div>
  </div>
@@ -205,17 +205,16 @@ rot.addEventListener('change',e=>{feito[e.target.dataset.i]=e.target.checked;ls.
 // números do dia
 const nf=(x,d=0)=>Number(x||0).toLocaleString('pt-PT',{minimumFractionDigits:d,maximumFractionDigits:d});
 async function nums(){try{const d=await (await fetch('https://alemdametrica.pt/api/monitor',{cache:'no-store'})).json();
- k1.textContent=nf(d.hoje.invest,2)+' €';k2.textContent=nf(d.hoje.leads);k3.textContent=nf(d.d30.cpl,2)+' €';k4.textContent=nf(d.mes)+' €';k5.textContent=nf(d.hoje.campanhas);
- const m=Math.round((Date.now()-new Date(d.atualizado))/60000);upd.textContent='sync há '+(m<60?m+' min':Math.round(m/60)+' h');
- }catch(e){upd.textContent='sem dados'}}
+ document.getElementById('k1').textContent=nf(d.hoje.invest,2)+' €';document.getElementById('k2').textContent=nf(d.hoje.leads);document.getElementById('k3').textContent=nf(d.d30.cpl,2)+' €';document.getElementById('k4').textContent=nf(d.mes)+' €';document.getElementById('k5').textContent=nf(d.hoje.campanhas);
+ const m=Math.round((Date.now()-new Date(d.atualizado))/60000);document.getElementById('upd').textContent='sync há '+(m<60?m+' min':Math.round(m/60)+' h');
+ }catch(e){document.getElementById('upd').textContent='sem dados'}}
 nums();setInterval(nums,120000);
 
-// estado dos serviços (resposta = no ar)
-async function ping(){for(const el of document.querySelectorAll('[data-ping]')){
- const c=new AbortController();const to=setTimeout(()=>c.abort(),8000);
- try{await fetch(el.dataset.ping+(el.dataset.ping.includes('?')?'&':'?')+'t='+Date.now(),{mode:'no-cors',signal:c.signal});el.className='st ok';el.querySelector('em').textContent='NO AR'}
- catch(e){el.className='st bad';el.querySelector('em').textContent='FORA'}clearTimeout(to)}}
-ping();setInterval(ping,300000);
+// estado dos serviços (verificado pelo Worker, sem cache)
+async function ping(){let d={};try{d=await (await fetch('/api/status',{cache:'no-store'})).json()}catch(e){}
+ document.querySelectorAll('[data-k2]').forEach(el=>{const x=d[el.dataset.k2];const ok=x&&x.ok;
+  el.className='st '+(x?(ok?'ok':'bad'):'');el.querySelector('em').textContent=x?(ok?'NO AR':'FORA '+(x.code||'')):'—';el.title=x?x.ms+' ms':''})}
+ping();setInterval(ping,120000);
 </script>
 </body>
 </html>

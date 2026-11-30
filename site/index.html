@@ -205,7 +205,7 @@ footer{border-top:1px solid var(--line);padding:40px 0 60px;font-size:14px;color
    <div class="panels">
     <div class="panel chart">
      <span class="mono mute">Últimos 30 dias</span><h3 class="h">Investimento e leads por dia</h3>
-     <div id="chart"><div class="skel" style="height:220px"></div></div>
+     <div id="chart"><div class="skel" style="height:300px"></div></div>
      <div class="legend"><span><i style="background:#0F1112"></i>Investimento (€)</span><span><i style="background:#3D4DF0"></i>Leads</span></div>
     </div>
     <div class="panel">
@@ -318,7 +318,7 @@ function bars(el,arr,key,labels){
   return `<div class="row"><div class="lab"><span>${labels[x[key]]||x[key]}</span><span class="mono mute">${nf(p)}%</span></div><div class="track"><div class="fill" style="width:${p}%"></div></div></div>`}).join('');
 }
 function chart(serie){
- const W=640,H=240,pl=46,pr=40,pt=14,pb=28,n=serie.length;
+ const W=640,H=330,pl=46,pr=40,pt=14,pb=28,n=serie.length;
  const mi=Math.max(...serie.map(s=>+s.invest),1),ml=Math.max(...serie.map(s=>+s.leads||0),1);
  const niceI=Math.ceil(mi/100)*100,niceL=Math.ceil(ml/10)*10;
  const bw=(W-pl-pr)/n,x=i=>pl+i*bw,yI=v=>pt+(H-pt-pb)*(1-v/niceI),yL=v=>pt+(H-pt-pb)*(1-v/niceL);

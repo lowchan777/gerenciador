@@ -3,6 +3,7 @@
 (function(){
 const D = {
  en: {
+"Histórico":"Archive",
   "Procedimentos":"Treatments","Procedimento":"Treatment","Todos os procedimentos":"All treatments","Sem procedimento":"No treatment","Outro procedimento":"Other treatment","Vários procedimentos":"Several treatments",
   "Toque num procedimento para ver só as leads dele.":"Tap a treatment to see only its leads.","Experimente outro período ou outro procedimento.":"Try another period or treatment.",
   "Ex.: ligou de volta, quer marcar para sábado":"E.g.: called back, wants to book for Saturday","Marcação":"Booked","Orçamento":"Quote","Realizado":"Done",
@@ -39,6 +40,7 @@ const D = {
   "Conversão enviada.":"Conversion sent.","agora":"now","ontem":"yesterday"
  },
  uk: {
+"Histórico":"Архів",
   "Procedimentos":"Процедури",
   "Procedimento":"Процедура",
   "Todos os procedimentos":"Усі процедури",
@@ -160,6 +162,7 @@ const D = {
   "ontem":"вчора"
  },
  nl: {
+"Histórico":"Archief",
   "Procedimentos":"Behandelingen","Procedimento":"Behandeling","Todos os procedimentos":"Alle behandelingen","Sem procedimento":"Geen behandeling","Outro procedimento":"Andere behandeling","Vários procedimentos":"Meerdere behandelingen",
   "Toque num procedimento para ver só as leads dele.":"Tik op een behandeling om alleen de leads daarvan te zien.","Experimente outro período ou outro procedimento.":"Probeer een andere periode of behandeling.",
   "Ex.: ligou de volta, quer marcar para sábado":"Bv.: teruggebeld, wil zaterdag een afspraak","Marcação":"Afspraak","Orçamento":"Offerte","Realizado":"Uitgevoerd",

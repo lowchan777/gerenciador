@@ -227,6 +227,7 @@ details[open] summary::after{content:" ▴"}
 @media(min-width:900px){#toast{bottom:32px}}
 footer{margin-top:32px;color:var(--muted);font-size:12px;text-align:center}
 .inp{min-height:0;margin-bottom:8px}
+#app.beleza .filters{flex-wrap:nowrap}#app.beleza .filters>.pill{min-width:0;flex:1 1 0}#app.beleza .filters>.pill b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -407,7 +408,7 @@ function filters(){
   const pLabel=S.preset==="custom"?(a===b?dm(a):dm(a)+" – "+dm(b)):pl;
   return `<div class="filters">
     <label class="pill">${ICON.cal}<b>${esc(pLabel)}</b><select id="preset" aria-label="Período">${PRESETS.map(([k,t])=>`<option value="${k}" ${S.preset===k?"selected":""}>${t}</option>`).join("")}</select></label>
-    ${im.length>1?`<label class="pill ${S.imo?"on":""}">${VERT()?ICON.spark:ICON.home}<b>${esc(S.imo?imoLabel(S.imo):W("Todos os imóveis"))}</b><select id="imo" aria-label="${W("Imóvel")}"><option value="">${W("Todos os imóveis")}</option>${im.map(r=>`<option value="${esc(r.key)}" ${S.imo===r.key?"selected":""}>${esc(r.label)} (${r.n})</option>`).join("")}</select></label>`:""}
+    ${(im.length>1||VERT())?`<label class="pill ${S.imo?"on":""}">${VERT()?ICON.spark:ICON.home}<b>${esc(S.imo?imoLabel(S.imo):(VERT()?"Procedimentos":W("Todos os imóveis")))}</b><select id="imo" aria-label="${W("Imóvel")}"><option value="">${W("Todos os imóveis")}</option>${im.map(r=>`<option value="${esc(r.key)}" ${S.imo===r.key?"selected":""}>${esc(r.label)} (${r.n})</option>`).join("")}</select></label>`:""}
   </div>${S.preset==="custom"?`<div class="dates"><input type="date" id="df" value="${a}" max="${lday(Date.now())}" aria-label="De"><span>até</span><input type="date" id="dt" value="${b}" max="${lday(Date.now())}" aria-label="Até"></div>`:""}`;
 }
 function nowCard(){
@@ -419,7 +420,7 @@ function nowCard(){
     <p>A mais recente é ${esc((fresh.name||"sem nome").split(" ")[0])}, ${ago(fresh.created_time)}. Responder na primeira hora faz muita diferença.</p></div>
     <div class="acts"><a class="btn wa" href="${esc(waLink(fresh))}" target="_blank" rel="noopener" data-wa="${esc(fresh.id)}">${ICON.wa}Falar com ${esc((fresh.name||"a lead").split(" ")[0])}</a>${pend.length>1?`<button class="btn" data-f="novo">Ver todas</button>`:""}</div></section>`;
 }
-function summary(){
+function summary(){ if(VERT()) return "";
   const r=range(), c=stats(r), p=stats(prevRange(r));
   let d=""; if(p.leads>0 && S.preset!=="tudo"){ const pc=Math.round((c.leads-p.leads)/p.leads*100); d=pc===0?`<em>igual ao período anterior</em>`:`<em class="${pc>0?"up":"down"}">${pc>0?"+":"−"}${Math.abs(pc)}% vs anterior</em>`; }
   return `<section class="sum">
@@ -432,7 +433,8 @@ function filtered(){ let L=leadsIn(range()); if(S.filter) L=L.filter(l=>l.status
   if(S.q){ const q=norm(S.q); L=L.filter(l=>norm([l.name,l.email,l.phone,l.form_name,l.city,l.ad_name,l.adset_name,JSON.stringify(l.answers)].join(" ")).includes(q)); } return L; }
 function rowHTML(l){
   const pend=isPend(l), late=pend&&Date.now()-new Date(l.created_time)>3600e3;
-  const sub=S.imo?when(l.created_time):imoLabel(imoOfLead(l))+" · "+when(l.created_time);
+  const hist=S.client?.config?.since&&new Date(l.created_time)<new Date(S.client.config.since);/* 29/11: lead de antes do CRM */
+  const sub=(S.imo?when(l.created_time):imoLabel(imoOfLead(l))+" · "+when(l.created_time))+(hist&&l.status==="novo"?" · Histórico":"");
   return `<div class="row${pend?" pend":""}${l._new?" new":""}" data-lead="${esc(l.id)}" role="button" tabindex="0" aria-label="Abrir ${esc(l.name)}">
     <span class="av" style="background:${avColor(l.name)}">${esc(initials(l.name))}</span>
     <span class="who"><b>${esc(l.name||"Sem nome")}</b><span>${late?`<span class="late">À espera ${ago(l.created_time)}</span> · ${esc(imoLabel(imoOfLead(l)))}`:esc(sub)}</span></span>
@@ -499,7 +501,7 @@ function sheet(){
     </div></aside>`;
 }
 function render(){
-  const app=$("#app");
+  const app=$("#app"); app.classList.toggle("beleza", !!VERT());
   if(S.mode==="login"){ app.innerHTML=`<form class="login" id="login"><span class="mark">AM</span><div><h1>Painel de leads</h1><div class="hint">Além da Métrica</div></div>
       <label>E-mail<input id="em" type="email" autocomplete="username" required></label>
       <label>Senha<input id="pw" type="password" autocomplete="current-password" required></label>
@@ -507,7 +509,7 @@ function render(){
       <div class="hint">Os dados ficam em servidores na União Europeia. Só quem tem acesso a este cliente os vê.</div></form>`; return; }
   const c=S.client; const qFocus=document.activeElement?.id==="q"; const sy=window.scrollY;
   const novos=S.leads.filter(l=>isPend(l)&&(!S.imo||imoOfLead(l)===S.imo)).length, tOpen=S.tasks.filter(t=>!t.done).length;
-  const tabs=[["leads","Leads",ICON.users,novos],["imos",W("Imóveis"),VERT()?ICON.spark:ICON.home,0],["tasks","Pendências",ICON.check,tOpen]];
+  const tabs=[["leads","Leads",ICON.users,novos],["imos",W("Imóveis"),VERT()?ICON.spark:ICON.home,0],["tasks","Pendências",ICON.check,tOpen]].filter(x=>!(VERT()&&x[0]==="imos")); if(VERT()&&S.tab==="imos") S.tab="leads";
   app.innerHTML=`${S.mode==="demo"?`<div class="demo"><span>Pré-visualização com dados fictícios</span></div>`:""}
     <header class="top"><div class="brand"><span class="mark">${esc(initials(c.config?.brand||c.name))}</span><div style="min-width:0"><small>Painel de leads</small><h1>${esc(c.config?.brand||c.name)}</h1></div></div>
       <div class="topr"><span class="live"><i></i><span>Ao vivo</span></span>
@@ -578,7 +580,9 @@ document.addEventListener("dragover", e=>{ const col=e.target.closest?.("[data-c
 document.addEventListener("drop", e=>{ const col=e.target.closest?.("[data-col]"); if(!col) return; e.preventDefault(); const id=e.dataTransfer.getData("text/plain"); const l=S.leads.find(x=>x.id===id); S.dragging=null; if(l&&l.status!==col.dataset.col) save(l,{status:col.dataset.col}); else render(); });
 window.addEventListener("hashchange",()=>{ if(S.mode==="live") pickClient().then(render); });
 
-async function pickClient(){ const slug=location.hash.replace(/^#/,""); S.client=S.clients.find(c=>c.slug===slug)||S.clients[0]; S.events={}; S.open=null; S.filter=null; S.imo=""; await loadLive(); }
+async function pickClient(){ const slug=location.hash.replace(/^#/,""); S.client=S.clients.find(c=>c.slug===slug)||S.clients[0]; S.events={}; S.open=null; S.filter=null; S.imo=""; await loadLive();
+  /* 29/11: link direto para uma lead (?lead=<id>), usado nos avisos do grupo */
+  const want=new URLSearchParams(location.search).get("lead"); if(want&&S.leads.some(l=>l.id===want)){ S.open=want; history.replaceState(null,"",location.pathname+location.hash); } }
 async function boot(){
   if(typeof DEMO_DATA!=="undefined"){ S.mode="demo"; loadDemo(); render(); return; }
   S.sb=supabase.createClient(CFG.url,CFG.key);

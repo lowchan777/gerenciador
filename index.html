@@ -104,6 +104,15 @@ tr:hover .acts{display:flex}
 .dot.g{background:var(--green)}.dot.r{background:var(--red)}.dot.a{background:var(--amber)}
 .muted{color:var(--ink3)}
 .sub2{display:block;font-size:11px;color:var(--ink3)}
+.silp{display:inline-block;font-size:10px;font-weight:600;color:#5b5f66;background:#eceef1;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px;cursor:help}
+.evw{color:#b26a00;font-weight:700;cursor:help;margin-left:4px}
+tr.bd td{background:#fafbfc;font-size:12px;border-top:1px dashed #e4e6eb}
+tr.bd td.c-name{padding-left:34px;color:#444}
+.bdl{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.bdc{font-size:11px;color:var(--ink3);padding:2px 0 0}
+table.seg{width:100%;border-collapse:collapse;font-size:13px}table.seg th,table.seg td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap}
+table.seg th.l,table.seg td.l{text-align:left;white-space:normal}table.seg tfoot td{font-weight:600}
+table.seg img{width:40px;height:40px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px}
 .dpill{display:inline-block;font-size:10px;font-weight:700;color:#8a5a00;background:#ffe9a8;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
 tfoot td{position:sticky;bottom:0;background:#f5f6f7;font-weight:600;z-index:3;border-top:1px solid var(--line)}
 tfoot td.c-chk,tfoot td.c-tog,tfoot td.c-name{z-index:4;background:#f5f6f7}
@@ -287,6 +296,8 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--blue);cursor:poin
       </div>
       <div class="msort"><select id="sortSel" aria-label="Ordenar"></select><button class="btn" id="sortDir" title="Inverter ordem">↓</button></div>
       <div class="spacer"></div>
+      <button class="btn" id="segBtn" title="Custo por seguidor de cada post (campanhas de seguidores)">👤<span class="lg"> €/seguidor por post</span></button>
+      <div class="dd"><button class="btn" id="bdBtn" title="Detalhamento (idade, género, posicionamento…)">⊞<span class="lg"> Detalhamento: <b id="bdName">Nenhum</b></span></button><div class="menu hide" id="bdMenu"></div></div>
       <div class="dd"><button class="btn" id="colBtn" title="Colunas">▥<span class="lg"> Colunas: <b id="colName">Desempenho</b></span></button><div class="menu hide" id="colMenu"></div></div>
       <div class="dd"><button class="btn" id="dateBtn" title="Período">📅<span class="lg"> <span id="dateLbl"></span></span></button><div class="menu hide" id="dateMenu"></div></div>
     </div>
@@ -309,7 +320,7 @@ const LS={get(k,d){try{const v=localStorage.getItem("gm_"+k);return v==null?d:JS
 const S={sb:null,demo:typeof DEMO!=="undefined"?DEMO:null,accounts:[],ent:{},daily:[],drafts:[],
   level:(l=>["account","campaign","adset","ad"].includes(l)?l:"account")(LS.get("level","account")),acct:LS.get("acct","all"),filter:(f=>["delivery","active","all"].includes(f)?f:"delivery")(LS.get("filter","delivery")),q:"",
   sel:{account:new Set(),campaign:new Set(),adset:new Set(),ad:new Set()},sort:LS.get("sort",{k:"spend",d:-1}),
-  preset:LS.get("preset","last_7d"),since:null,until:null,cols:LS.get("cols","perf"),custom:LS.get("custom",null)};
+  preset:LS.get("preset","last_7d"),bd:LS.get("bd",""),bdData:null,since:null,until:null,cols:LS.get("cols","perf"),custom:LS.get("custom",null)};
 
 /* ---------- datas ---------- */
 /* 24/11: cada conta usa o seu fuso (como o Gestor da Meta). Sem conta escolhida, o rótulo usa o fuso da maioria. */
@@ -378,7 +389,7 @@ function rvalue(rt,row){if(row.res_ind===rt&&row.res!=null&&+row.res_dias===+row
 const COLS={
   status:{t:"Veiculação",g:"Entrega",l:1,v:r=>r._st,f:(v,r)=>stCell(r)},
   budget:{t:"Orçamento",g:"Entrega",v:r=>r._budget??-1,f:(v,r)=>budgetCell(r)},
-  results:{t:"Resultados",g:"Desempenho",v:r=>r.results??(r.rby?Object.values(r.rby).reduce((a,b)=>a+b,0):null),f:(v,r)=>r.rtype===null&&r.results==null&&r.rby&&Object.keys(r.rby).length?rbyCell(r.rby):r.rtype===undefined?'<span class="muted">—</span>':`${v==null||v===0?'<span class="muted" title="'+(v===0?"Sem resultados no período":r.rtype?"A Meta não devolveu este resultado para todo o período":"Tipos de resultado diferentes")+'">—</span>':num(v)}<span class="sub2">${esc(indLbl(r.rtype))}</span>`},
+  results:{t:"Resultados",g:"Desempenho",v:r=>r.results??(r.rby?Object.values(r.rby).reduce((a,b)=>a+b,0):null),f:(v,r)=>r.rtype===null&&r.results==null&&r.rby&&Object.keys(r.rby).length?rbyCell(r.rby):r.rtype===undefined?'<span class="muted">—</span>':`${v==null||v===0?'<span class="muted" title="'+(v===0?"Sem resultados no período":r.rtype?"A Meta não devolveu este resultado para todo o período":"Tipos de resultado diferentes")+'">—</span>':num(v)+suspeito(r)}<span class="sub2">${esc(indLbl(r.rtype))}</span>`},
   cpr:{t:"Custo por resultado",g:"Desempenho",v:r=>r.results?(r.rtype==="reach"?r.spend/r.results*1000:r.spend/r.results):null,f:(v,r)=>r.rtype===undefined?'<span class="muted">—</span>':`${money(v,r.cur)}<span class="sub2">${r.rtype?"Por "+esc(indCpr(r.rtype)):""}</span>`},
   spend:{t:"Valor usado",g:"Desempenho",v:r=>r.spend,f:(v,r)=>money(v,r.cur)},
   impressions:{t:"Impressões",g:"Entrega",v:r=>r.impressions,f:num},
@@ -422,6 +433,8 @@ const COLS={
   cpf:{t:"Custo por seguidor",g:"Instagram",v:r=>!S.noExt&&r.ig_follows?r.spend/r.ig_follows:null,f:(v,r)=>money(v,r.cur)},
   r_fol_reach:{t:"Seguimentos / alcance",g:"Instagram",v:r=>!S.noExt&&r.reach?r.ig_follows/r.reach*100:null,f:pct3},
   r_fol_imp:{t:"Seguimentos / impressões",g:"Instagram",v:r=>!S.noExt&&r.impressions?r.ig_follows/r.impressions*100:null,f:pct3},
+  pay:{t:"Pagamento",g:"Entrega",v:r=>payInfo(r)[0],f:(v,r)=>payCell(r),tip:"Estado de pagamento da conta de anúncios (separado da veiculação)"},
+  hook:{t:"Taxa de gancho (3 s)",g:"Interação",v:r=>r.impressions?r.video_views/r.impressions*100:null,f:pct,tip:"Reproduções de 3 segundos ÷ impressões (só vídeo)"},
   end:{t:"Termina em",g:"Entrega",v:r=>r._end?r._end.getTime():null,f:(v,r)=>r._end?fmtD(iso(r._end)):'<span class="muted">Contínuo</span>'},
   created:{t:"Criado em",g:"Entrega",v:r=>r._created||"",f:v=>v?fmtD(v.slice(0,10)):"—"},
 };
@@ -433,8 +446,11 @@ const PRESETCOLS={perf:["Desempenho",["status","budget","results","cpr","spend",
   funil_leads:["Funil · Leads",["status","spend","impressions","reach","link_clicks","lpv","r_lpv_imp","r_lpv_reach","leads","r_lead_lpv","r_lead_imp","r_lead_reach","cpl"]],
   funil_vendas:["Funil · Vendas",["status","spend","impressions","reach","lpv","r_lpv_imp","checkouts","r_co_lpv","purchases","r_buy_co","r_buy_lpv","r_buy_imp","r_buy_reach","pvalue","roas","cpp"]],
   seguidores:["Seguidores",["status","budget","spend","reach","impressions","ig_visits","cpv_ig","ig_follows","cpf","r_fol_vis","r_fol_reach","r_fol_imp","freq"]],
-  entrega:["Entrega",["status","budget","spend","reach","impressions","freq","cpm","end","created"]]};
-const colList=()=>S.cols==="custom"&&S.custom?S.custom:PRESETCOLS[S.cols]?.[1]||PRESETCOLS.perf[1];
+  criativo:["Criativo",["status","spend","impressions","freq","cpm","hook","video_views","link_clicks","ctr","cpc","results","cpr"]],
+  entrega:["Entrega",["status","pay","budget","spend","reach","impressions","freq","cpm","end","created"]]};
+/* 30/11: no nível Clientes, a coluna Pagamento aparece sempre a seguir à Veiculação (pagamento separado da entrega) */
+const colList=()=>{const c=S.cols==="custom"&&S.custom?S.custom:PRESETCOLS[S.cols]?.[1]||PRESETCOLS.perf[1];
+  if(S.level==="account"&&S.cols!=="custom"&&!c.includes("pay")){const i=c.indexOf("status");return[...c.slice(0,i+1),"pay",...c.slice(i+1)]}return c};
 
 /* ---------- status ---------- */
 const STL={ACTIVE:["Ativo","g"],PAUSED:["Desativado",""],CAMPAIGN_PAUSED:["Campanha desativada",""],ADSET_PAUSED:["Conjunto desativado",""],
@@ -445,9 +461,28 @@ function effStatus(e){const d=draftOf(e.id,"status");return d?d.new_value:e.stat
 const ACST={2:"Conta desativada",3:"Pagamento em atraso",7:"Em análise de risco",8:"Pagamento pendente",9:"Período de carência (pagamento falhou)",100:"A fechar",101:"Conta fechada"};
 function accErr(a){const m=a.error||"";if(/80004|80000|too many calls|#17\b|"code":17/.test(m))return["a","Limite de pedidos da Meta (volta sozinho)"];
   if(/#200|NOT grant/.test(m))return["r","Sem acesso: a dona da conta não autorizou a app"];return["r","Erro ao ler da Meta"]}
+const PARA=new Set([2,3,100,101]);/* estados da conta em que os anúncios não entregam */
+function accOf(r){return S.accounts.find(a=>a.account_id===(r.level==="account"?r.id:r._e&&r._e.account_id))}
+/* [ordem, cor, texto, detalhe] do pagamento da conta */
+function payInfo(r){const a=r&&r._e?accOf(r):null;if(!a)return[null];if(a.error&&a.account_status==null)return[null,"","—","Sem leitura da conta"];
+  const st=a.account_status,due=a.balance!=null?"Por pagar: "+money(+a.balance,a.currency):"";
+  if(st&&st!==1)return[3,"r",ACST[st]||"Conta com restrição",PARA.has(st)?"Os anúncios não entregam até resolver":"Ainda entrega; a próxima cobrança tem de passar"];
+  if(a.spend_cap){const p=a.amount_spent/a.spend_cap;if(p>=0.999)return[3,"r","Limite de gasto atingido",money(+a.amount_spent,a.currency)+" de "+money(+a.spend_cap,a.currency)];
+    if(p>=0.9)return[2,"a","Limite de gasto a "+Math.round(p*100)+"%",money(+a.amount_spent,a.currency)+" de "+money(+a.spend_cap,a.currency)];
+    return[1,"g","Em dia","Limite "+Math.round(p*100)+"% · "+due]}
+  return[1,"g","Em dia",due]}
+function payCell(r){const[o,c,t,d]=payInfo(r);if(o==null)return'<span class="muted">'+(t||"—")+'</span>';return`<span class="st"><span class="dot ${c}"></span>${esc(t)}</span>${d?`<span class="sub2">${esc(d)}</span>`:""}`}
+const silPill=a=>a&&a.alertas_silenciadas?`<span class="silp" title="${esc(a.alertas_silenciadas)}">🔕 alertas silenciados</span>`:"";
+/* 30/11: evento de conversão suspeito (mesma regra do alerta no Poco): conversões do site >= 10 e mais conversões do que cliques no link,
+   ou custo por conversão < 0,25 €, ou > 40% das visitas à página viraram conversão a menos de 1 € cada */
+const EVSITE=/^actions:(offsite_conversion\.|onsite_web_lead$|lead$|omni_purchase$|purchase$)/;
+function suspeito(r){const n=r.results;if(!r.rtype||!EVSITE.test(r.rtype)||!(n>=10))return"";const c=r.spend/n;
+  const m=n>r.link_clicks?"mais conversões ("+num(n)+") do que cliques no link ("+num(r.link_clicks)+")":c<0.25?"custo por conversão de "+money(c,r.cur):r.lpv>0&&n/r.lpv>0.4&&c<1?Math.round(n/r.lpv*100)+"% das visitas à página viraram conversão":"";
+  return m?`<span class="evw" title="Evento suspeito: ${esc(m)}. Verifique o píxel/evento de conversão.">⚠</span>`:""}
 function stCell(r){const e=r._e;
   if(r.level==="account"){const a=e._a||{};if(a.error){const[c,t]=accErr(a);return`<span class="st" title="${esc(a.error)}"><span class="dot ${c}"></span>${t}</span>`}
-    if(a.account_status&&a.account_status!==1)return`<span class="st"><span class="dot r"></span>${ACST[a.account_status]||"Conta com restrição"}</span>`;
+    /* 30/11: veiculação = entrega. O pagamento tem coluna própria; só os estados que PARAM a entrega aparecem aqui */
+    if(PARA.has(a.account_status))return`<span class="st" title="${esc(ACST[a.account_status]||"")}"><span class="dot r"></span>Parada · ver Pagamento</span>`;
     return`<span class="st"><span class="dot ${r._nact?"g":""}"></span>${r._nact?r._nact+" campanha"+(r._nact>1?"s":"")+" ativa"+(r._nact>1?"s":""):"Sem campanhas ativas"}</span>`}const d=draftOf(e.id,"status");
   if(d)return`<span class="st"><span class="dot a"></span>${d.new_value==="ACTIVE"?"Ativar":"Desativar"} (rascunho)</span>`;
   let [t,c]=STL[e.effective_status]||[e.effective_status||"—",""];
@@ -602,9 +637,9 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
   $("#tbl tbody").innerHTML=RV.map(r=>{const e=r._e;
     if(lv==="account")return`<tr data-id="${e.id}" class="${sel.has(e.id)?"sel":""}"><td class="c-chk"><input type="checkbox" data-chk="${e.id}" ${sel.has(e.id)?"checked":""}></td>
       <td class="c-tog"><span class="muted">—</span></td>
-      <td class="c-name"><div class="nm"><div class="tx"><a data-name="${e.id}" title="${esc(e.name)}">${esc(e.name)}</a><div class="cli">act_${esc(e.id)}</div>
+      <td class="c-name"><div class="nm"><div class="tx"><a data-name="${e.id}" title="${esc(e.name)}">${esc(e.name)}</a>${silPill(e._a)}<div class="cli">act_${esc(e.id)}</div>
       <div class="acts"><span data-drill="${e.id}">Ver campanhas</span><span data-copy="act_${e.id}">Copiar ID</span></div></div></div></td>
-      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`;
+      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`+bdRows(r,cols,false);
     const on=effStatus(e)==="ACTIVE",dr=S.drafts.some(d=>d.entity_id===e.id&&["draft","error"].includes(d.state));
     const nd=draftOf(e.id,"name");const nm=nd?nd.new_value:e.name;
     const thumb=lv==="ad"?`<img src="${esc(e.thumb||"")}" alt="" onerror="this.style.visibility='hidden'">`:"";
@@ -615,12 +650,13 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
       <td class="c-name"><div class="nm">${thumb}<div class="tx"><a data-name="${e.id}" title="${esc(nm)}">${esc(nm)}</a>${nd?'<span class="dpill">NOME EM RASCUNHO</span>':""}
       ${all?"":`<div class="cli">${esc(e.id)}</div>`}<div class="acts">${drill}${lv==="ad"||lv==="adset"?`<span data-det="${e.id}">${lv==="ad"?"Ver anúncio":"Configurações"}</span>`:""}<span data-ren="${e.id}">Editar nome</span><span data-copy="${e.id}">Copiar ID</span></div></div></div></td>
       ${showCli?`<td class="l">${esc(r.client)}</td>`:""}
-      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`}).join("")+(R.length>LIM?`<tr><td colspan="${cols.length+(showCli?4:3)}" style="text-align:center"><button class="btn" id="more">Mostrar mais ${Math.min(300,R.length-LIM)} (de ${R.length})</button></td></tr>`:"");
+      ${cols.map(k=>`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(r),r)}</td>`).join("")}</tr>`+bdRows(r,cols,showCli)}).join("")+(R.length>LIM?`<tr><td colspan="${cols.length+(showCli?4:3)}" style="text-align:center"><button class="btn" id="more">Mostrar mais ${Math.min(300,R.length-LIM)} (de ${R.length})</button></td></tr>`:"");
   const T=totals(R,lv);
   const curs=new Set(R.map(r=>r.cur));
   $("#tbl tfoot").innerHTML=`<tr><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l">Resultados de ${R.length} ${R.length===1?{account:"cliente",campaign:"campanha",adset:"conjunto",ad:"anúncio"}[lv]:{account:"clientes",campaign:"campanhas",adset:"conjuntos",ad:"anúncios"}[lv]}${T._scope?' <span class="muted" title="Como no Gestor da Meta: o total inclui itens excluídos ou arquivados que tiveram entrega no período">ⓘ</span>':""}${curs.size>1?' <span class="muted">(moedas mistas)</span>':""}</td>${showCli?"<td></td>":""}
-    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if(k==="results"&&!T.rtype){const rb={};for(const r of R)for(const[t,v]of Object.entries(r.rby||{}))rb[t]=(rb[t]||0)+v;return`<td>${rbyCell(rb)}</td>`}if(k==="cpr"&&!T.rtype)return`<td class="muted">—</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
-  $("#cov").innerHTML=isM()?"":covWarn();
+    ${cols.map(k=>{if(k==="status"||k==="created"||k==="end"||k==="pay")return"<td></td>";if(k==="budget"){const b=lv==="account"?R.reduce((s,r)=>s+(r._budget||0),0):0;return`<td>${b?money(b,T.cur)+'<span class="sub2">Diário · soma</span>':""}</td>`}if(k==="results"&&!T.rtype){const rb={};for(const r of R)for(const[t,v]of Object.entries(r.rby||{}))rb[t]=(rb[t]||0)+v;return`<td>${rbyCell(rb)}</td>`}if(k==="cpr"&&!T.rtype)return`<td class="muted">—</td>`;return`<td>${COLS[k].f(COLS[k].v(T),T)}</td>`}).join("")}</tr>`;}
+  $("#cov").innerHTML=(isM()?"":covWarn())+bdWarn();$("#bdName").textContent=(BDS.find(b=>b[0]===S.bd)||BDS[0])[1];
+  if(S.bd&&!S.loading&&(!S.bdData||S.bdData.key!==bdKey()))loadBd();
   renderCards(R,cols,lv);
   // tabs chips
   for(const l of["account","campaign","adset","ad"]){const n=S.sel[l].size,ch=$("#chip-"+l);ch.classList.toggle("hide",!n);ch.innerHTML=n?`${n} selecionado${n>1?"s":""} <u data-clr="${l}">✕</u>`:""}
@@ -632,6 +668,68 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
   const a=S.accounts.find(x=>x.account_id===S.acct);$("#acctName").textContent=a?a.client:"Todos os clientes";$("#acctSub").textContent=a?"act_"+a.account_id:S.accounts.length+" contas";
   showAgo();
 }
+
+/* ---------- 30/11 Detalhamento (como o botão "Detalhamento" do Gestor da Meta) ----------
+   A página pede ao Poco (ads_detail_req, level "breakdown") os insights do período com breakdowns; o Poco lê na Meta (só leitura)
+   com a mesma atribuição e o mesmo filtro de estados do sync. Os números de cada linha vêm direto da Meta (alcance incluído). */
+const BDS=[["","Nenhum"],["age","Idade"],["gender","Género"],["age,gender","Idade e género"],["country","País"],["region","Região"],
+  ["publisher_platform","Plataforma"],["publisher_platform,platform_position","Posicionamento"],["impression_device","Dispositivo"]];
+const BDV={male:"Homens",female:"Mulheres",unknown:"Desconhecido",desktop:"Computador",iphone:"iPhone",ipad:"iPad",android_smartphone:"Android (telemóvel)",android_tablet:"Android (tablet)",other:"Outro"};
+function bdKey(){if(!S.bd||S.acct==="all")return"";const[s,u]=rangeAcc(S.acct);return JSON.stringify({acc:S.acct,level:S.level,since:s,until:u,bd:S.bd})}
+function bdLbl(x){return(x.k||"").split(" · ").map(v=>BDV[v]||POS[v]||v).join(" · ")}
+function bdWarn(){if(!S.bd)return"";const n=(BDS.find(b=>b[0]===S.bd)||[])[1];
+  if(S.acct==="all")return`<div class="covw">Detalhamento por ${esc(n)}: escolha um cliente no topo (a Meta devolve o detalhamento conta a conta).</div>`;
+  const d=S.bdData;if(!d||d.key!==bdKey()||d.loading)return`<div class="covw">Detalhamento por ${esc(n)}: a ler na Meta… (só leitura)</div>`;
+  if(d.err)return`<div class="covw">Detalhamento por ${esc(n)}: não consegui ler (${esc(d.err)}). <a href="#" data-bdre="1">Tentar de novo</a></div>`;
+  return`<div class="covw" style="background:#f3f6fb;border-color:#d6e0f0;color:#33415c">Detalhamento por ${esc(n)} · lido na Meta ${agoTxt(d.at)} · <a href="#" data-bdre="1">atualizar</a></div>`}
+function bdSub(r){const d=S.bdData;if(!S.bd||!d||d.key!==bdKey()||!d.rows)return[];
+  return d.rows.filter(x=>x.id===r.id).map(x=>{const o={level:r.level,_e:{},cur:r.cur,_bd:1};for(const k of MET)o[k]=+x[k]||0;o.reach=x.reach==null?undefined:+x.reach;o.rtype=r.rtype;
+    if(r.rtype&&r.rtype!=="?"){const c=IND[r.rtype]?.[0];o.results=x.res_ind===r.rtype&&x.res!=null?+x.res:c==="reach"?o.reach:c?+x[c]||0:null}else{o.rtype=r.rtype===undefined?undefined:null;o.results=null}
+    o._k=bdLbl(x);return o}).sort((a,b)=>b.spend-a.spend||b.impressions-a.impressions)}
+const BDNO=new Set(["status","budget","pay","end","created"]);
+function bdRows(r,cols,showCli){return bdSub(r).map(o=>`<tr class="bd"><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l"><span class="bdl" title="${esc(o._k)}">${esc(o._k)}</span></td>${showCli?"<td></td>":""}
+  ${cols.map(k=>BDNO.has(k)?"<td></td>":`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(o),o)}</td>`).join("")}</tr>`).join("")}
+function bdCard(r){const L=bdSub(r);if(!L.length)return"";return`<div class="bdc">${L.slice(0,12).map(o=>`<div><b>${esc(o._k)}</b>: ${money(o.spend,o.cur)}${o.results!=null&&o.rtype?" · "+num(o.results)+" "+esc(indLbl(o.rtype).toLowerCase()):""}</div>`).join("")}</div>`}
+async function loadBd(force){const key=bdKey();if(!key){S.bdData=null;return}if(S.bdData&&S.bdData.key===key&&S.bdData.loading)return;
+  S.bdData={key,loading:true};if(S.demo){S.bdData={key,rows:[],at:new Date().toISOString()};return}
+  try{let r=null;
+    if(!force){const{data:old}=await S.sb.from("ads_detail_req").select("id,result,data,done_at").eq("entity_id",key).eq("result","ok").gte("done_at",new Date(Date.now()-3600e3).toISOString()).order("done_at",{ascending:false}).limit(1);if(old&&old.length)r=old[0]}
+    if(!r){const{data:rq,error}=await S.sb.from("ads_detail_req").insert({account_id:S.acct,level:"breakdown",entity_id:key}).select("id").single();if(error)throw error;
+      for(let i=0;i<160&&!r;i++){await new Promise(z=>setTimeout(z,750));if(bdKey()!==key)return;
+        const{data:x}=await S.sb.from("ads_detail_req").select("id,result,data,done_at").eq("id",rq.id).single();if(x&&x.done_at)r=x}
+      if(!r)throw new Error("o servidor não respondeu em 2 min")}
+    if(r.result!=="ok")throw new Error((r.result||"").replace(/^erro /,""));
+    if(bdKey()===key)S.bdData={key,rows:r.data||[],at:r.done_at}}
+  catch(e){if(bdKey()===key)S.bdData={key,err:e.message||String(e)}}
+  if(bdKey()===key)render()}
+function bdMenu(){$("#bdMenu").innerHTML=`<div class="sub">Detalhamento</div>`+BDS.map(([k,n])=>`<div class="it ${S.bd===k?"on":""}" data-bd="${k}">${n}</div>`).join("")+
+  `<hr><div class="sub" style="white-space:normal;max-width:240px">Lido na Meta para o cliente e o período escolhidos, ao nível do separador aberto.</div>`}
+
+/* ---------- 30/11 Painel €/seguidor por post (base do POP das campanhas de seguidores: 1 post = 1 conjunto) ----------
+   Junta os anúncios pelo post do Instagram que promovem (creative.instagram_permalink_url, guardado pelo sync);
+   seguidores = "Seguimentos no Instagram" da Meta (a mesma coluna do Gestor), valor usado = soma dos anúncios no período. */
+const SEGOPT=new Set(["PROFILE_VISIT","VISIT_INSTAGRAM_PROFILE","PROFILE_AND_PAGE_ENGAGEMENT"]);
+function segData(){const G={};const acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));
+  for(const r of S.daily){if(S.acct!=="all"&&r.account_id!==S.acct)continue;const ad=S.ent[r.ad_id]||{},as=S.ent[r.adset_id]||{};
+    const fol=+r.ig_follows||0,vis=+r.ig_visits||0;if(!(fol>0||SEGOPT.has(as.optimization_goal)||/SEGUIDOR/i.test(r.campaign_name||(S.ent[r.campaign_id]||{}).name||"")))continue;
+    const k=ad.post||"ad:"+r.ad_id;const g=G[k]||(G[k]={k,post:ad.post||"",nome:ad.name||r.ad_name||r.ad_id,thumb:ad.thumb,client:acc[r.account_id]?.client||r.account_id,cur:acc[r.account_id]?.currency||"EUR",ads:new Set(),sets:new Set(),spend:0,fol:0,vis:0,imp:0,on:false});
+    g.ads.add(r.ad_id);g.sets.add(r.adset_id);g.spend+=+r.spend||0;g.fol+=fol;g.vis+=vis;g.imp+=+r.impressions||0;
+    if(!g.thumb&&ad.thumb)g.thumb=ad.thumb;if(ad.id&&effStatus(ad)==="ACTIVE"&&ad.effective_status==="ACTIVE")g.on=true}
+  return Object.values(G).filter(g=>g.spend>0||g.fol>0).sort((a,b)=>(b.fol>0)-(a.fol>0)||(a.fol&&b.fol?a.spend/a.fol-b.spend/b.fol:b.spend-a.spend))}
+function openSeg(){const all=S.acct==="all";const[s,u]=range(S.preset);const per=(PRESETS.find(p=>p[0]===S.preset)?.[1]||"Personalizado")+" · "+(s===u?fmtD(s):fmtD(s)+" – "+fmtD(u));
+  const a=S.accounts.find(x=>x.account_id===S.acct);let body;
+  if(S.noExt)body=`<div class="warn">Os seguidores ainda não estão disponíveis nesta base.</div>`;
+  else{const L=segData();
+    if(!L.length)body=`<div class="wait">Sem campanhas de seguidores com entrega neste período${all?"":" para "+esc(a?.client||"")}.</div>`;
+    else{const T=L.reduce((t,g)=>(t.spend+=g.spend,t.fol+=g.fol,t.vis+=g.vis,t),{spend:0,fol:0,vis:0});const c0=L[0].cur;
+      const sem=L.filter(g=>!g.post).length;
+      body=`<table class="seg"><thead><tr><th class="l">Post</th>${all?'<th class="l">Cliente</th>':""}<th>Anúncios</th><th>Valor usado</th><th>Seguidores</th><th>€/seguidor</th><th>Visitas ao perfil</th><th>€/visita</th><th>Seg. / visita</th></tr></thead><tbody>`+
+      L.map(g=>`<tr><td class="l">${g.thumb?`<img src="${esc(g.thumb)}" alt="" onerror="this.style.display='none'">`:""}<span class="st"><span class="dot ${g.on?"g":""}"></span></span> ${esc(g.nome)}${g.post&&/^https:/.test(g.post)?` · <a href="${esc(g.post)}" target="_blank" rel="noopener">ver post</a>`:g.post?"":' <span class="muted">(post por identificar)</span>'}</td>${all?`<td class="l">${esc(g.client)}</td>`:""}
+        <td>${g.ads.size}</td><td>${money(g.spend,g.cur)}</td><td>${num(g.fol)}</td><td><b>${g.fol?money(g.spend/g.fol,g.cur):"—"}</b></td><td>${num(g.vis)}</td><td>${g.vis?money(g.spend/g.vis,g.cur):"—"}</td><td>${g.vis?pct(g.fol/g.vis*100):"—"}</td></tr>`).join("")+
+      `</tbody><tfoot><tr><td class="l">Total · ${L.length} post${L.length>1?"s":""}</td>${all?"<td></td>":""}<td></td><td>${money(T.spend,c0)}</td><td>${num(T.fol)}</td><td>${T.fol?money(T.spend/T.fol,c0):"—"}</td><td>${num(T.vis)}</td><td>${T.vis?money(T.spend/T.vis,c0):"—"}</td><td>${T.vis?pct(T.fol/T.vis*100):"—"}</td></tr></tfoot></table>`+
+      (sem?`<p class="muted" style="font-size:12px">${sem} linha(s) sem post identificado: anúncios antigos ou apagados ainda sem o link do post (o servidor guarda-o de hora a hora).</p>`:"")}}
+  $("#modal").innerHTML=`<div class="ov" id="ov"><div class="mod"><header><h2>€/seguidor por post</h2><span class="muted">${all?"Todos os clientes":esc(a?.client||"")} · ${per}</span><div class="spacer"></div><button class="btn ghost" id="mClose">✕</button></header>
+    <div class="body">${body}</div><footer><span class="muted">Ordenado do mais barato para o mais caro por seguidor. Seguidores = "Seguimentos no Instagram" da Meta.</span></footer></div></div>`}
 
 /* ---------- 26/11 pop-ups: anúncio (prévia + criativo) e conjunto (configurações) ---------- */
 const OPT={OFFSITE_CONVERSIONS:"Conversões no site",LEAD_GENERATION:"Leads (formulário instantâneo)",QUALITY_LEAD:"Leads de maior qualidade",LINK_CLICKS:"Cliques no link",LANDING_PAGE_VIEWS:"Visualizações da página de destino",REACH:"Alcance",IMPRESSIONS:"Impressões",THRUPLAY:"ThruPlay",POST_ENGAGEMENT:"Interação com a publicação",PROFILE_VISIT:"Visitas ao perfil",CONVERSATIONS:"Conversas",VALUE:"Valor das conversões",ENGAGED_USERS:"Utilizadores envolvidos",VISIT_INSTAGRAM_PROFILE:"Visitas ao perfil do Instagram",AD_RECALL_LIFT:"Recordação do anúncio"};
@@ -761,16 +859,17 @@ function renderCards(R,cols,lv){const el=$("#cards");
     const sub=[stCell(r)];if(all&&!isA)sub.push(`<span class="muted">${esc(r.client)}</span>`);if(showBud)sub.push(budgetCell(r));
     const drill=lv!=="ad"?`<button class="btn sm" data-drill="${e.id}">Ver ${isA?"campanhas":lv==="campaign"?"conjuntos":"anúncios"} ›</button>`:"";
     return`<div class="card ${S.sel[lv].has(e.id)?"sel":""} ${dr?"drafted":""}" data-id="${e.id}">
-      <div class="ch">${thumb}<div class="cm"><a data-name="${e.id}">${esc(nm)}</a>${nd?'<span class="dpill">NOME EM RASCUNHO</span>':""}<div class="cs">${sub.join('<span class="muted">·</span>')}</div></div>
+      <div class="ch">${thumb}<div class="cm"><a data-name="${e.id}">${esc(nm)}</a>${isA?silPill(e._a):""}${nd?'<span class="dpill">NOME EM RASCUNHO</span>':""}<div class="cs">${sub.join('<span class="muted">·</span>')}</div></div>
       ${isA?"":`<span class="tg ${on?"on":""} ${blocked?"dis":""}" data-tog="${e.id}" title="${on?"Desativar":"Ativar"}"></span>`}</div>
       ${main.length?`<div class="kpis">${main.map(k=>cell(k,r)).join("")}</div>`:""}
+      ${bdCard(r)}
       ${rest.length?`<details class="more"><summary>Mais ${rest.length} métricas</summary><div class="kgrid">${rest.map(k=>cell(k,r)).join("")}</div></details>`:""}
       <div class="cact">${drill}${lv==="ad"||lv==="adset"?`<button class="btn sm" data-det="${e.id}">${lv==="ad"?"Ver anúncio":"Configurações"}</button>`:""}${isA?"":`<button class="btn sm ghost" data-ren="${e.id}">Editar nome</button>`}<button class="btn sm ghost" data-copy="${isA?"act_":""}${e.id}">Copiar ID</button></div></div>`}).join("")+(R.length>LIMC?`<div style="text-align:center;padding:8px"><button class="btn" id="more">Mostrar mais (${R.length-LIMC} por ver)</button></div>`:"")}
 MQ.addEventListener("change",()=>{if(S.accounts.length)render()});
 
 /* ---------- menus ---------- */
 function acctMenu(){const m=$("#acctMenu");const accs=[...S.accounts].sort((a,b)=>a.client.localeCompare(b.client));
-  m.innerHTML=`<div class="it ${S.acct==="all"?"on":""}" data-a="all"><b>Todos os clientes</b></div><hr>`+accs.map(a=>`<div class="it ${S.acct===a.account_id?"on":""}" data-a="${a.account_id}"><div><div>${esc(a.client)}</div><div class="${a.error?"err-acc":"muted"}" style="font-size:11px">${a.error?esc(accErr(a)[1]):"act_"+a.account_id}${a.account_status&&a.account_status!==1?" · conta com restrição":""}</div></div></div>`).join("")}
+  m.innerHTML=`<div class="it ${S.acct==="all"?"on":""}" data-a="all"><b>Todos os clientes</b></div><hr>`+accs.map(a=>`<div class="it ${S.acct===a.account_id?"on":""}" data-a="${a.account_id}"><div><div>${esc(a.client)}</div><div class="${a.error?"err-acc":"muted"}" style="font-size:11px">${a.error?esc(accErr(a)[1]):"act_"+a.account_id}${a.account_status&&a.account_status!==1?" · pagamento: "+esc(ACST[a.account_status]||"conta com restrição"):""}${a.alertas_silenciadas?" · 🔕 alertas silenciados":""}</div></div></div>`).join("")}
 function colMenu(){const m=$("#colMenu");const cl=colList();
   m.innerHTML=`<div class="sub">Predefinições</div>`+Object.entries(PRESETCOLS).map(([k,[n]])=>`<div class="it ${S.cols===k?"on":""}" data-c="${k}">${n}</div>`).join("")+
   `<hr><div class="sub">Personalizar colunas</div><div style="padding:4px 10px 6px"><input id="colQ" class="inl" style="width:100%;text-align:left" placeholder="Pesquisar coluna (ex.: instagram)"></div><div id="colList">${colItems(cl,"")}</div>`;
@@ -863,6 +962,10 @@ let pollT=null;async function poll(){clearTimeout(pollT);await loadDrafts();
 /* ---------- eventos ---------- */
 document.addEventListener("click",async ev=>{const t=ev.target;
   if(t.closest("#acctBtn")){const m=$("#acctMenu"),h=m.classList.contains("hide");closeMenus();if(h){acctMenu();m.classList.remove("hide")}return}
+  if(t.closest("#bdBtn")){const m=$("#bdMenu"),h=m.classList.contains("hide");closeMenus();if(h){bdMenu();m.classList.remove("hide")}return}
+  const bdi=t.closest("[data-bd]");if(bdi){S.bd=bdi.dataset.bd;LS.set("bd",S.bd);closeMenus();render();return}
+  if(t.closest("[data-bdre]")){ev.preventDefault();loadBd(true);render();return}
+  if(t.closest("#segBtn")){openSeg();return}
   if(t.closest("#colBtn")){const m=$("#colMenu"),h=m.classList.contains("hide");closeMenus();if(h){colMenu();m.classList.remove("hide")}return}
   if(t.closest("#dateBtn")){const m=$("#dateMenu"),h=m.classList.contains("hide");closeMenus();if(h){dateMenu();m.classList.remove("hide")}return}
   const a=t.closest("[data-a]");if(a){S.acct=a.dataset.a;LS.set("acct",S.acct);for(const k in S.sel)S.sel[k].clear();closeMenus();await refreshDaily();return}

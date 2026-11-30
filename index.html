@@ -711,7 +711,7 @@ function bdMenu(){$("#bdMenu").innerHTML=`<div class="sub">Detalhamento</div>`+B
 const SEGOPT=new Set(["PROFILE_VISIT","VISIT_INSTAGRAM_PROFILE","PROFILE_AND_PAGE_ENGAGEMENT"]);
 function segData(){const G={};const acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));
   for(const r of S.daily){if(S.acct!=="all"&&r.account_id!==S.acct)continue;const ad=S.ent[r.ad_id]||{},as=S.ent[r.adset_id]||{};
-    const fol=+r.ig_follows||0,vis=+r.ig_visits||0;if(!(fol>0||SEGOPT.has(as.optimization_goal)||/SEGUIDOR/i.test(r.campaign_name||(S.ent[r.campaign_id]||{}).name||"")))continue;
+    const fol=+r.ig_follows||0,vis=+r.ig_visits||0;if(!(SEGOPT.has(as.optimization_goal)||/SEGUIDOR/i.test((S.ent[r.campaign_id]||{}).name||"")))continue;/* só campanhas de seguidores */
     const k=ad.post||"ad:"+r.ad_id;const g=G[k]||(G[k]={k,post:ad.post||"",nome:ad.name||r.ad_name||r.ad_id,thumb:ad.thumb,client:acc[r.account_id]?.client||r.account_id,cur:acc[r.account_id]?.currency||"EUR",ads:new Set(),sets:new Set(),spend:0,fol:0,vis:0,imp:0,on:false});
     g.ads.add(r.ad_id);g.sets.add(r.adset_id);g.spend+=+r.spend||0;g.fol+=fol;g.vis+=vis;g.imp+=+r.impressions||0;
     if(!g.thumb&&ad.thumb)g.thumb=ad.thumb;if(ad.id&&effStatus(ad)==="ACTIVE"&&ad.effective_status==="ACTIVE")g.on=true}

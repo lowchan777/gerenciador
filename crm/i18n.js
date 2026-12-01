@@ -3,6 +3,7 @@
 (function(){
 const D = {
  en: {
+"Utilizador":"Username","ex.: vera":"e.g.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Your username is the name I sent you (e.g.: vera). The full email also works.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Wrong username or password. If you forgot it, contact Além da Métrica.",
 "Histórico":"Archive",
   "Procedimentos":"Treatments","Procedimento":"Treatment","Todos os procedimentos":"All treatments","Sem procedimento":"No treatment","Outro procedimento":"Other treatment","Vários procedimentos":"Several treatments",
   "Toque num procedimento para ver só as leads dele.":"Tap a treatment to see only its leads.","Experimente outro período ou outro procedimento.":"Try another period or treatment.",
@@ -40,6 +41,7 @@ const D = {
   "Conversão enviada.":"Conversion sent.","agora":"now","ontem":"yesterday"
  },
  uk: {
+"Utilizador":"Користувач","ex.: vera":"напр.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Ім’я користувача — те, що я вам надіслав (напр.: vera). Повна адреса пошти теж працює.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Неправильний користувач або пароль. Якщо забули пароль, зверніться до Além da Métrica.",
 "Histórico":"Архів",
   "Procedimentos":"Процедури",
   "Procedimento":"Процедура",
@@ -162,6 +164,7 @@ const D = {
   "ontem":"вчора"
  },
  nl: {
+"Utilizador":"Gebruikersnaam","ex.: vera":"bv.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Uw gebruikersnaam is de naam die ik u stuurde (bv.: vera). Het volledige e-mailadres werkt ook.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Verkeerde gebruikersnaam of wachtwoord. Wachtwoord vergeten? Neem contact op met Além da Métrica.",
 "Histórico":"Archief",
   "Procedimentos":"Behandelingen","Procedimento":"Behandeling","Todos os procedimentos":"Alle behandelingen","Sem procedimento":"Geen behandeling","Outro procedimento":"Andere behandeling","Vários procedimentos":"Meerdere behandelingen",
   "Toque num procedimento para ver só as leads dele.":"Tik op een behandeling om alleen de leads daarvan te zien.","Experimente outro período ou outro procedimento.":"Probeer een andere periode of behandeling.",

@@ -504,10 +504,9 @@ function sheet(){
 function render(){
   const app=$("#app"); app.classList.toggle("beleza", !!VERT());
   if(S.mode==="login"){ app.innerHTML=`<form class="login" id="login"><span class="mark">AM</span><div><h1>Painel de leads</h1><div class="hint">Além da Métrica</div></div>
-      <label>Utilizador<input id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: vera" required></label>
+      <label>E-mail<input id="em" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
       <label>Senha<input id="pw" type="password" autocomplete="current-password" required></label>
       <button class="btn pri" type="submit">Entrar</button><div class="err" id="err"></div>
-      <div class="hint">O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.</div>
       <div class="hint">Os dados ficam em servidores na União Europeia. Só quem tem acesso a este cliente os vê.</div></form>`; return; }
   const c=S.client; const qFocus=document.activeElement?.id==="q"; const sy=window.scrollY;
   const novos=S.leads.filter(l=>isPend(l)&&(!S.imo||imoOfLead(l)===S.imo)).length, tOpen=S.tasks.filter(t=>!t.done).length;
@@ -572,10 +571,10 @@ document.addEventListener("change", e=>{
 document.addEventListener("submit", async e=>{
   if(e.target.dataset.add){ e.preventDefault(); const v=e.target.querySelector("input").value.trim(); if(v) addTask(e.target.dataset.add,v); return; }
   if(e.target.id!=="login") return; e.preventDefault();
-  /* 01/12: login normalizado. Utilizador curto (ex.: vera) = vera@clientes.alemdametrica.pt; e-mail completo continua a funcionar */
+  /* 01/12: login por e-mail como antes (minúsculas e sem espaços) */
   let u=$("#em").value.trim().toLowerCase().replace(/\s+/g,""); if(u&&!u.includes("@")) u+="@clientes.alemdametrica.pt";
   const {error}=await S.sb.auth.signInWithPassword({email:u,password:$("#pw").value});
-  if(error){ $("#err").textContent="Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica."; return; }
+  if(error){ $("#err").textContent="E-mail ou senha errados. Se esqueceu a senha, fale com a Além da Métrica."; return; }
   boot();
 });
 document.addEventListener("dragstart", e=>{ const c=e.target.closest?.("[data-drag]"); if(!c) return; S.dragging=c.dataset.drag; c.classList.add("drag"); e.dataTransfer.effectAllowed="move"; e.dataTransfer.setData("text/plain",c.dataset.drag); });

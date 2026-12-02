@@ -201,6 +201,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 textarea,.inp{width:100%;min-height:120px;border-radius:14px;border:1px solid var(--line);background:var(--bg);padding:12px 14px;resize:vertical;line-height:1.5}
 .brow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .brow .btn.wa{flex:1}
+.btn.ig{background:linear-gradient(45deg,#f58529,#dd2a7b 55%,#8134af);color:#fff;flex:1}
 .hint{color:var(--muted);font-size:12px;margin-top:8px}
 dl.ans{margin:0;display:grid;gap:10px}
 dl.ans dt{font-size:12px;color:var(--muted);font-weight:600}
@@ -311,6 +312,16 @@ function buildMsg(l){
   if(!asked && c.fallback) out.push(c.fallback);
   return out.join(" ");
 }
+function igHandle(l){
+  const A=l.answers||{}; const vals=[];
+  for(const [k,v] of Object.entries(A)){ if(/insta|\big\b|@|arroba|perfil/i.test(k)) vals.unshift(v); else vals.push(v); }
+  for(const v0 of vals){ const v=String(v0||"").trim();
+    let m=v.match(/instagram\.com\/([A-Za-z0-9._]{1,30})/i) || v.match(/^@([A-Za-z0-9._]{1,30})$/) ;
+    if(!m){ const k=Object.keys(A).find(k=>A[k]===v0); if(k && /insta|\big\b|arroba/i.test(k)) m=v.replace(/^@/,"").match(/^([A-Za-z0-9._]{1,30})$/); }
+    if(m && !/^(p|reel|stories|explore)$/i.test(m[1])) return m[1].toLowerCase(); }
+  return "";
+}
+const igLink = h => `https://ig.me/m/${encodeURIComponent(h)}`;
 const waLink = (l,msg) => `https://wa.me/${waDigits(l)}?text=${encodeURIComponent(msg ?? l.ai_whatsapp ?? buildMsg(l))}`;
 function mailSubj(l){ const c=S.client?.config||{}; return l.ai_email_subject || `${S.forms[l.form_id]?.subject || l.form_name || "O seu pedido"} · ${c.brand||S.client?.name||""}`; }
 function mailBody(l){ const c=S.client?.config||{}; return l.ai_email_body || `${buildMsg(l)}\n\n${c.owner_name||""}`; }
@@ -480,7 +491,7 @@ function sheet(){
   const l=S.leads.find(x=>x.id===S.open); if(!l) return "";
   if(S.mode==="live") liveEvents(l.id);
   const ev=S.events[l.id]; const msg=l._msg ?? l.ai_whatsapp ?? buildMsg(l); const msubj=l._msubj ?? mailSubj(l), mbody=l._mbody ?? mailBody(l);
-  const evTxt=e=>e.kind==="status"?`Passou a <b>${esc(statusLabel(e.to_value))}</b>`:e.kind==="note"?`Nota: ${esc(e.to_value)}`:e.kind==="message"?"Abriu o WhatsApp com a mensagem":e.kind==="email"?"Abriu o e-mail com a mensagem":esc(e.to_value);
+  const evTxt=e=>e.kind==="status"?`Passou a <b>${esc(statusLabel(e.to_value))}</b>`:e.kind==="note"?`Nota: ${esc(e.to_value)}`:e.kind==="message"?"Abriu o WhatsApp com a mensagem":e.kind==="email"?"Abriu o e-mail com a mensagem":e.kind==="instagram"?"Abriu a DM do Instagram":esc(e.to_value);
   return `<div class="scrim" data-close></div><aside class="sheet" role="dialog" aria-modal="true" aria-label="Lead ${esc(l.name)}">
     <div class="grab"></div>
     <div class="sh-h"><div><h2>${esc(l.name||"Sem nome")}</h2><small>${esc(imoLabel(imoOfLead(l)))} · ${fmtDT(l.created_time)}</small></div><button class="btn ic" data-close aria-label="Fechar">${ICON.x}</button></div>
@@ -489,6 +500,9 @@ function sheet(){
       <div class="box"><h3>Mensagem de WhatsApp</h3><textarea id="msg" aria-label="Mensagem do WhatsApp">${esc(msg)}</textarea>
         <div class="brow"><a class="btn wa" id="wa" href="${esc(waLink(l,msg))}" target="_blank" rel="noopener" data-wa="${esc(l.id)}">${ICON.wa}Abrir no WhatsApp</a><button class="btn" data-copy-msg>Copiar</button></div>
         <div class="hint">Pode mudar o texto antes de abrir.${l.status==="novo"?` Ao abrir, a lead passa a ${esc(statusLabel("contactado"))}.`:""}</div></div>
+      ${igHandle(l)?`<div class="box"><h3>Instagram</h3><div class="ct"><button data-copy="@${esc(igHandle(l))}">@${esc(igHandle(l))}${ICON.copy}</button></div>
+        <div class="brow"><a class="btn ig" id="ig" href="${esc(igLink(igHandle(l)))}" target="_blank" rel="noopener" data-ig="${esc(l.id)}">Copiar mensagem e abrir DM</a></div>
+        <div class="hint">Copia a mensagem acima e abre a conversa com @${esc(igHandle(l))} no Instagram. Lá, cole e envie a partir do perfil da empresa.${l.ig_sent_at?" DM já aberta antes.":""}</div></div>`:""}
       ${l.email?`<div class="box"><h3>E-mail</h3><input id="msubj" class="inp" aria-label="Assunto do e-mail" value="${esc(msubj)}"><textarea id="mbody" aria-label="Texto do e-mail" style="min-height:150px">${esc(mbody)}</textarea>
         <div class="brow"><a class="btn" id="gm" href="${esc(gmailLink(l,msubj,mbody))}" target="_blank" rel="noopener" data-ml="${esc(l.id)}">${ICON.mail}Gmail</a><a class="btn" id="ml" href="${esc(mailLink(l,msubj,mbody))}" data-ml="${esc(l.id)}">${ICON.mail}App de e-mail</a><button class="btn" data-copy-mail>Copiar</button></div>
         <div class="hint">${l.ai_email_body?"Texto escrito pela IA para esta pessoa. ":""}Abre o seu programa de e-mail já com o texto.${l.status==="novo"?` Ao abrir, a lead passa a ${esc(statusLabel("contactado"))}.`:""}</div></div>`:""}
@@ -532,10 +546,12 @@ function render(){
 
 /* ---------- eventos ---------- */
 document.addEventListener("click", async e=>{
-  const t=e.target.closest("[data-wa],[data-f],[data-lead],[data-close],[data-st],[data-tab],[data-imo],[data-view],[data-copy],[data-copy-msg],[data-ml],[data-copy-mail],#savenote,#out,#undo,#more");
+  const t=e.target.closest("[data-ig],[data-wa],[data-f],[data-lead],[data-close],[data-st],[data-tab],[data-imo],[data-view],[data-copy],[data-copy-msg],[data-ml],[data-copy-mail],#savenote,#out,#undo,#more");
   if(!t) return;
   if(t.dataset.ml){ e.stopPropagation(); const l=S.leads.find(x=>x.id===t.dataset.ml); t.href=(t.id==="gm"?gmailLink:mailLink)(l,$("#msubj").value,$("#mbody").value);
     const patch={email_sent_at:new Date().toISOString()}; if(l.status==="novo") patch.status="contactado"; setTimeout(()=>save(l,patch),50); return; }
+  if(t.dataset.ig){ e.stopPropagation(); const l=S.leads.find(x=>x.id===t.dataset.ig); try{ await navigator.clipboard.writeText($("#msg").value); toast("Mensagem copiada: cole no Instagram"); }catch{}
+    const patch={ig_sent_at:new Date().toISOString()}; if(l.status==="novo") patch.status="contactado"; setTimeout(()=>save(l,patch),50); return; }
   if(t.dataset.wa){ e.stopPropagation(); const l=S.leads.find(x=>x.id===t.dataset.wa); if(t.id==="wa") t.href=waLink(l,$("#msg").value);
     const patch={message_sent_at:new Date().toISOString()}; if(l.status==="novo") patch.status="contactado"; setTimeout(()=>save(l,patch),50); return; }
   if(t.id==="undo"){ const u=toast.undo; $("#toast").hidden=true; if(u) u(); return; }
@@ -600,5 +616,5 @@ async function boot(){
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 boot().catch(err=>{ $("#app").innerHTML=`<div class="empty"><b>Não foi possível abrir o painel</b>${esc(err.message||err)}</div>`; });
 </script>
-<script src="i18n.js?v=3"></script>
+<script src="i18n.js?v=4"></script>
 </body></html>

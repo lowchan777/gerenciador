@@ -3,6 +3,7 @@
 (function(){
 const D = {
  en: {
+"Copiar mensagem e abrir DM":"Copy message and open DM","Abriu a DM do Instagram":"Opened the Instagram DM","Mensagem copiada: cole no Instagram":"Message copied: paste it in Instagram",
 "Utilizador":"Username","ex.: vera":"e.g.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Your username is the name I sent you (e.g.: vera). The full email also works.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Wrong username or password. If you forgot it, contact Além da Métrica.",
 "Histórico":"Archive",
   "Procedimentos":"Treatments","Procedimento":"Treatment","Todos os procedimentos":"All treatments","Sem procedimento":"No treatment","Outro procedimento":"Other treatment","Vários procedimentos":"Several treatments",
@@ -41,6 +42,7 @@ const D = {
   "Conversão enviada.":"Conversion sent.","agora":"now","ontem":"yesterday"
  },
  uk: {
+"Copiar mensagem e abrir DM":"Скопіювати й відкрити DM","Abriu a DM do Instagram":"Відкрито DM в Instagram","Mensagem copiada: cole no Instagram":"Скопійовано: вставте в Instagram",
 "Utilizador":"Користувач","ex.: vera":"напр.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Ім’я користувача — те, що я вам надіслав (напр.: vera). Повна адреса пошти теж працює.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Неправильний користувач або пароль. Якщо забули пароль, зверніться до Além da Métrica.",
 "Histórico":"Архів",
   "Procedimentos":"Процедури",
@@ -164,6 +166,7 @@ const D = {
   "ontem":"вчора"
  },
  nl: {
+"Copiar mensagem e abrir DM":"Bericht kopiëren en DM openen","Abriu a DM do Instagram":"Instagram-DM geopend","Mensagem copiada: cole no Instagram":"Bericht gekopieerd: plak het in Instagram",
 "Utilizador":"Gebruikersnaam","ex.: vera":"bv.: vera","O utilizador é o nome que lhe enviei (ex.: vera). O e-mail completo também funciona.":"Uw gebruikersnaam is de naam die ik u stuurde (bv.: vera). Het volledige e-mailadres werkt ook.","Utilizador ou senha errados. Se esqueceu a senha, fale com a Além da Métrica.":"Verkeerde gebruikersnaam of wachtwoord. Wachtwoord vergeten? Neem contact op met Além da Métrica.",
 "Histórico":"Archief",
   "Procedimentos":"Behandelingen","Procedimento":"Behandeling","Todos os procedimentos":"Alle behandelingen","Sem procedimento":"Geen behandeling","Outro procedimento":"Andere behandeling","Vários procedimentos":"Meerdere behandelingen",

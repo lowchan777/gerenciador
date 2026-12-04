@@ -24,7 +24,8 @@ create or replace function public.ads_ents_all()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
-  return (select coalesce(jsonb_agg(to_jsonb(e) - 'thumb'), '[]'::jsonb) from ads_entities e);
+  -- ordenado por id, como o carregamento antigo (a ordem decide o "primeiro conjunto" de campanhas sem entrega)
+  return (select coalesce(jsonb_agg(to_jsonb(e) - 'thumb' order by e.id), '[]'::jsonb) from ads_entities e);
 end $$;
 revoke all on function public.ads_ents_all() from public, anon;
 grant execute on function public.ads_ents_all() to authenticated;

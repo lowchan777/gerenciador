@@ -57,3 +57,7 @@ grant execute on function public.ads_period_json(date, date, text) to authentica
 alter policy ads_reach_admin on public.ads_reach using ((select public.is_admin()));
 alter policy ads_reach_req_admin on public.ads_reach_req using ((select public.is_admin()));
 alter policy ads_check_admin on public.ads_check using ((select public.is_admin()));
+
+-- 5) Índice para a lista "quente" ler só o índice (sem ir à tabela): 1 s -> 0,05 s.
+create index if not exists ads_daily_day_ids on public.ads_daily (day) include (ad_id, adset_id, campaign_id);
+-- (ads_daily_day e ads_daily_day_idx são iguais; um deles pode ser apagado)

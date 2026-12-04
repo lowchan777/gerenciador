@@ -377,7 +377,7 @@ function rtype(adsetId,row){if(row&&row.res_ind)return row.res_ind;const a=S.ent
   if(g==="OFFSITE_CONVERSIONS"||g==="VALUE"){const o=S.ent[a.campaign_id]?.objective||"";return /SALES|CONVERSIONS|PRODUCT/.test(o)?"actions:omni_purchase":"actions:lead"}
   return GOAL[g]||"?"}/* "?" = objetivo sem equivalente conhecido: mostra "—", nunca um número inventado */
 /* Campanha com conjuntos de objetivos de otimização diferentes = "Conversões múltiplas" no Gestor (mesmo que só um tenha tido entrega) */
-function mixedCamps(){if(S._mcK===S.ent)return S._mc;const g={};for(const x of Object.values(S.ent))if(x.level==="adset"&&x.effective_status!=="DELETED"&&x.optimization_goal)(g[x.campaign_id]=g[x.campaign_id]||new Set()).add(x.optimization_goal);
+function mixedCamps(){if(S._mcK===S.ent)return S._mc;const g={};for(const x of EIX().L.adset)if(x.effective_status!=="DELETED"&&x.optimization_goal)(g[x.campaign_id]=g[x.campaign_id]||new Set()).add(x.optimization_goal);
   S._mc=new Set(Object.entries(g).filter(([c,v])=>v.size>1).map(([c])=>c));S._mcK=S.ent;return S._mc}
 /* conta com alguma campanha mista e com entrega no período = mista */
 function acctMixed(by,acc){const mc=mixedCamps();for(const[c,m]of Object.entries(by.campaign))if(mc.has(c)&&(m.impressions>0||m.spend>0)&&(S.ent[c]||{}).account_id===acc)return true;return false}
@@ -505,20 +505,45 @@ async function pageAll(tbl,cols,mod){/* conta e puxa as páginas em paralelo (6 
   return out}
 async function loadAll(){
   if(S.demo){S.accounts=S.demo.accounts;S.ent=Object.fromEntries(S.demo.entities.map(e=>[e.id,e]));S.daily=S.demo.daily;S.drafts=S.demo.drafts||[];return}
-  const hot=!S.fullEnt;
-  S.accounts=await pageAll("ads_accounts","*");/* primeiro as contas: o período depende do fuso de cada uma */
-  const [e,dr]=await Promise.all([pageAll(hot?"ads_entities_hot":"ads_entities","*",q=>q.order("id")).catch(()=>pageAll("ads_entities","*",q=>q.order("id"))),
-    pageAll("ads_drafts","*",q=>q.in("state",["draft","queued","publishing","error"])).catch(()=>[]),loadDaily()]);S.ent=Object.fromEntries(e.map(x=>[x.id,x]));S.drafts=dr;await loadReach();
-  S.check=await pageAll("ads_check","*").catch(()=>[]);
-  if(hot&&!S.bgEnt){S.bgEnt=true;setTimeout(async()=>{try{const all=await pageAll("ads_entities","*",q=>q.order("id"));for(const x of all)S.ent[x.id]=x;S.fullEnt=true;render()}catch(_){}finally{S.bgEnt=false}},50)}}
-async function loadDaily(){if(S.demo)return;
+  /* 04/12: as entidades e os rascunhos não dependem das contas: pedem-se logo, em paralelo com as contas */
+  const pE=pageAll("ads_entities_hot","*",q=>q.order("id")).catch(()=>pageAll("ads_entities","*",q=>q.order("id")));
+  const pD=pageAll("ads_drafts","*",q=>q.in("state",["draft","queued","publishing","error"])).catch(()=>[]);
+  const pC=pageAll("ads_check","*").catch(()=>[]);
+  S.accounts=await pageAll("ads_accounts","*");/* o período depende do fuso de cada conta */
+  const [e,dr]=await Promise.all([pE,pD,loadDaily(true)]);
+  const old=S.fullEnt?S.ent:null;const ne=Object.fromEntries(e.map(x=>[x.id,x]));
+  if(old)for(const id in old)if(!ne[id])ne[id]=old[id];/* já tinha tudo: mantém o resto e atualiza só as ativas/recentes */
+  S.ent=ne;S.drafts=dr;
+  const[,ck]=await Promise.all([loadReach(),pC]);S.check=ck;
+  loadRest()}
+/* 04/12: o resto das entidades (pausadas antigas, arquivadas) num só pedido e sem miniaturas (eram 23 pedidos e 5 MB);
+   as miniaturas que faltam pedem-se só para as linhas que aparecem (needThumbs) */
+async function loadRest(){if(S.bgEnt)return;S.bgEnt=true;
+  try{let all,lite=true;
+    try{const{data,error}=await S.sb.rpc("ads_ents_all");if(error)throw error;all=data||[]}
+    catch(_){all=await pageAll("ads_entities","*",q=>q.order("id"));lite=false}
+    const ne={...S.ent};
+    for(const x of all){const o=ne[x.id];if(lite&&o&&"thumb"in o)x.thumb=o.thumb;ne[x.id]=x}
+    S.ent=ne;S.fullEnt=true;render()}
+  catch(_){}finally{S.bgEnt=false}}
+const THQ=new Set();
+async function needThumbs(list){if(S.demo)return;const ids=[];for(const e of list)if(e&&e.level==="ad"&&!("thumb"in e)&&!THQ.has(e.id)){THQ.add(e.id);ids.push(e.id)}
+  if(!ids.length)return;
+  for(let i=0;i<ids.length;i+=150){const{data}=await S.sb.from("ads_entities").select("id,thumb").in("id",ids.slice(i,i+150));
+    for(const x of data||[])if(S.ent[x.id])S.ent[x.id].thumb=x.thumb}
+  for(const id of ids)if(S.ent[id]&&!("thumb"in S.ent[id]))S.ent[id].thumb=null;
+  render()}
+async function loadDaily(noReach){if(S.demo)return;
   /* um pedido por grupo de fuso: o grupo maior pede tudo de uma vez, os outros só as suas contas */
   const G=rangeGroups();let out=[];
   for(const[gi,g]of G.entries()){const accs=gi===0&&S.acct==="all"?[null]:g.accs;
     for(const acc of accs){const keep=new Set(g.accs);
-      for(let i=0;;i+=1000){const{data,error}=await S.sb.rpc("ads_period",{s:g.s,u:g.u,acc}).range(i,i+999);if(error)throw error;
-        out=out.concat((data||[]).filter(r=>!keep.size||keep.has(r.account_id)));if(!data||data.length<1000)break}}}
-  S.daily=out;S.dailyKey=JSON.stringify(G.map(g=>g.s+g.u))+S.acct;if(S.accounts&&S.accounts.length)await loadReach()}
+      let rows=null;/* 04/12: o período inteiro num só pedido (antes, cada página de 1000 linhas recalculava o período todo) */
+      if(!S.noPJ){const{data,error}=await S.sb.rpc("ads_period_json",{s:g.s,u:g.u,acc});if(error)S.noPJ=true;else rows=data||[]}
+      if(rows==null){rows=[];for(let i=0;;i+=1000){const{data,error}=await S.sb.rpc("ads_period",{s:g.s,u:g.u,acc}).range(i,i+999);if(error)throw error;
+        rows=rows.concat(data||[]);if(!data||data.length<1000)break}}
+      out=out.concat(rows.filter(r=>!keep.size||keep.has(r.account_id)))}}
+  S.daily=out;S.dailyKey=JSON.stringify(G.map(g=>g.s+g.u))+S.acct;if(!noReach&&S.accounts&&S.accounts.length)await loadReach()}
 async function loadReach(){if(S.demo)return;const G=rangeGroups();const key=JSON.stringify(G.map(g=>g.s+g.u))+S.acct;const R={};
   for(const[gi,g]of G.entries()){const one=g.accs.length===1;
     const rows=await pageAll("ads_reach","account_id,level,entity_id,reach,impressions,fetched_at",q=>{q=q.eq("since",g.s).eq("until",g.u).order("entity_id");return one?q.eq("account_id",g.accs[0]):q}).catch(()=>[]);
@@ -543,7 +568,8 @@ async function loadDrafts(){if(S.demo)return;const{data}=await S.sb.from("ads_dr
 /* ---------- agregação ---------- */
 const MET=["spend","impressions","reach","clicks","link_clicks","lpv","leads","messages","purchases","purchase_value","video_views","checkouts","ig_follows","ig_visits"];
 const EXT=["checkouts","ig_follows","ig_visits"];
-function aggregate(){const by={account:{},campaign:{},adset:{},ad:{}};
+function aggregate(){if(S._agK===S.daily&&S._agA===S.acct&&S._agE===S.ent)return S._ag;const by=aggregate0();S._ag=by;S._agK=S.daily;S._agA=S.acct;S._agE=S.ent;return by}
+function aggregate0(){const by={account:{},campaign:{},adset:{},ad:{}};
   for(const r of S.daily){if(S.acct!=="all"&&r.account_id!==S.acct)continue;/* as linhas já vêm do período certo de cada conta */
     const rt=rtype(r.adset_id,r),rv=rt?rvalue(rt,r):null;
     for(const[lv,id]of[["account",r.account_id],["campaign",r.campaign_id],["adset",r.adset_id],["ad",r.ad_id]]){const o=by[lv][id]||(by[lv][id]={results:0,rtypes:new Set()});
@@ -552,20 +578,26 @@ function aggregate(){const by={account:{},campaign:{},adset:{},ad:{}};
   return by}
 /* 29/11: campanha "ativa" só conta se pode entregar: estado ativo, sem fim passado e com pelo menos um conjunto ativo sem fim passado
    (a Meta deixa campanhas antigas como ACTIVE com os conjuntos terminados; o Filipe tinha 129) */
+function EIX(){if(S._ixK===S.ent)return S._ix;const L={campaign:[],adset:[],ad:[]},asByC={},cByA={},adsBy={};
+  for(const x of Object.values(S.ent)){(L[x.level]||(L[x.level]=[])).push(x);
+    if(x.level==="adset")(asByC[x.campaign_id]||(asByC[x.campaign_id]=[])).push(x);
+    else if(x.level==="campaign")(cByA[x.account_id]||(cByA[x.account_id]=[])).push(x);
+    else if(x.level==="ad"){(adsBy[x.campaign_id]||(adsBy[x.campaign_id]=[])).push(x);(adsBy[x.adset_id]||(adsBy[x.adset_id]=[])).push(x)}}
+  S._ix={L,asByC,cByA,adsBy};S._ixK=S.ent;return S._ix}
 function vivas(){if(S._vvK===S.ent)return S._vv;const now=new Date(),ok=e=>effStatus(e)==="ACTIVE"&&!(e.stop_time&&new Date(e.stop_time)<now)&&!["ARCHIVED","DELETED"].includes(e.effective_status);
-  const v=new Set();for(const a of Object.values(S.ent))if(a.level==="adset"&&ok(a)){const c=S.ent[a.campaign_id];if(c&&ok(c))v.add(c.id)}S._vv=v;S._vvK=S.ent;return v}
-function acctEnt(a){const V=vivas();const act=Object.values(S.ent).filter(x=>x.level==="campaign"&&x.account_id===a.account_id&&V.has(x.id)).length;
+  const v=new Set();for(const a of EIX().L.adset)if(ok(a)){const c=S.ent[a.campaign_id];if(c&&ok(c))v.add(c.id)}S._vv=v;S._vvK=S.ent;return v}
+function acctEnt(a){const V=vivas();const act=(EIX().cByA[a.account_id]||[]).filter(x=>V.has(x.id)).length;
   return{id:a.account_id,level:"account",account_id:a.account_id,name:a.client,_a:a,_active:act,status:act?"ACTIVE":"PAUSED",effective_status:act?"ACTIVE":"PAUSED"}}
-function acctBudget(acc){let t=0;const E=Object.values(S.ent);
-  const V=vivas();for(const c of E){if(c.level!=="campaign"||c.account_id!==acc||!V.has(c.id))continue;
+function acctBudget(acc){let t=0;const X=EIX();
+  const V=vivas();for(const c of X.cByA[acc]||[]){if(!V.has(c.id))continue;
     if(c.daily_budget){t+=+c.daily_budget;continue}
-    for(const a of E)if(a.level==="adset"&&a.campaign_id===c.id&&effStatus(a)==="ACTIVE"&&a.daily_budget)t+=+a.daily_budget}
+    for(const a of X.asByC[c.id]||[])if(effStatus(a)==="ACTIVE"&&a.daily_budget)t+=+a.daily_budget}
   return t}
-function rows(){const by=aggregate(),lv=S.level,adsetOf={};if(lv==="campaign")for(const x of Object.values(S.ent))if(x.level==="adset"&&!adsetOf[x.campaign_id])adsetOf[x.campaign_id]=x.id;const _u=0,acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));const q=S.q.toLowerCase();
+function rows(){const by=aggregate(),lv=S.level,adsetOf={};if(lv==="campaign")for(const x of EIX().L.adset)if(!adsetOf[x.campaign_id])adsetOf[x.campaign_id]=x.id;const _u=0,acc=Object.fromEntries(S.accounts.map(a=>[a.account_id,a]));const q=S.q.toLowerCase();
   const parentSel=lv==="adset"?S.sel.campaign:lv==="ad"?(S.sel.adset.size?S.sel.adset:S.sel.campaign):null;
   const parentKey=lv==="adset"?"campaign_id":lv==="ad"?(S.sel.adset.size?"adset_id":"campaign_id"):null;
   const out=[];
-  const src=lv==="account"?S.accounts.map(acctEnt):Object.values(S.ent);
+  const src=lv==="account"?S.accounts.map(acctEnt):(EIX().L[lv]||[]);
   for(const e of src){if(e.level!==lv)continue;
     if(lv!=="account"&&S.sel.account.size&&!S.sel.account.has(e.account_id))continue;if(S.acct!=="all"&&e.account_id!==S.acct)continue;
     if(["ARCHIVED","DELETED"].includes(e.effective_status)&&S.filter!=="all")continue;
@@ -633,7 +665,7 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
   if(!R.length){$("#tbl tbody").innerHTML=`<tr><td colspan="${cols.length+(showCli0?4:3)}" class="empty" style="text-align:center">${S.loading?'<b>A carregar os dados do período…</b>':S.loadErr?'<b style="color:#c0392b">Não consegui carregar os dados: '+esc(S.loadErr)+'</b><br><button class="btn" id="retryLoad" style="margin-top:8px">Tentar de novo</button>':'Nada para mostrar com estes filtros. Experimente "Tudo" ou outro período.'}</td></tr>`;$("#tbl tfoot").innerHTML="";}
   else{
   const showCli=all&&lv!=="account";
-  const LIM=S.lim||300,RV=R.slice(0,LIM);/* desenha 300 linhas de cada vez (milhares de linhas congelavam a página); os totais usam todas */
+  const LIM=S.lim||300,RV=R.slice(0,LIM);if(lv==="ad")needThumbs(RV.map(r=>r._e));/* desenha 300 linhas de cada vez (milhares de linhas congelavam a página); os totais usam todas */
   $("#tbl tbody").innerHTML=RV.map(r=>{const e=r._e;
     if(lv==="account")return`<tr data-id="${e.id}" class="${sel.has(e.id)?"sel":""}"><td class="c-chk"><input type="checkbox" data-chk="${e.id}" ${sel.has(e.id)?"checked":""}></td>
       <td class="c-tog"><span class="muted">—</span></td>
@@ -926,7 +958,7 @@ async function syncNow(){if(S.demo||S.syncing){toast(S.syncing?"Já está a sinc
       if(r&&r.result&&r.result.startsWith("ok")){S.syncing=false;await loadAll();render();toast("Sincronizado com a Meta");return}}
     toast("A sincronização está a demorar; os dados aparecem quando terminar")}
   catch(e){toast("Erro: "+(e.message||e))}finally{S.syncing=false;b.disabled=false;showAgo()}}
-function adsUnder(e){if(e.level==="ad")return[e];return Object.values(S.ent).filter(x=>x.level==="ad"&&(e.level==="campaign"?x.campaign_id===e.id:x.adset_id===e.id)&&!["ARCHIVED","DELETED"].includes(x.effective_status)&&effStatus(x)==="ACTIVE")}
+function adsUnder(e){if(e.level==="ad")return[e];return(EIX().adsBy[e.id]||[]).filter(x=>(e.level==="campaign"?x.campaign_id===e.id:x.adset_id===e.id)&&!["ARCHIVED","DELETED"].includes(x.effective_status)&&effStatus(x)==="ACTIVE")}
 
 function review(){const ds=S.drafts;const FL={status:"Veiculação",daily_budget:"Orçamento diário",lifetime_budget:"Orçamento total",name:"Nome"};
   const LV={campaign:"Campanha",adset:"Conjunto",ad:"Anúncio"};

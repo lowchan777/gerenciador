@@ -377,7 +377,10 @@ function rtype(adsetId,row){if(row&&row.res_ind)return row.res_ind;const a=S.ent
   if(g==="OFFSITE_CONVERSIONS"||g==="VALUE"){const o=S.ent[a.campaign_id]?.objective||"";return /SALES|CONVERSIONS|PRODUCT/.test(o)?"actions:omni_purchase":"actions:lead"}
   return GOAL[g]||"?"}/* "?" = objetivo sem equivalente conhecido: mostra "—", nunca um número inventado */
 /* Campanha com conjuntos de objetivos de otimização diferentes = "Conversões múltiplas" no Gestor (mesmo que só um tenha tido entrega) */
-function mixedCamps(){if(S._mcK===S.ent)return S._mc;const g={};for(const x of EIX().L.adset)if(x.effective_status!=="DELETED"&&x.optimization_goal)(g[x.campaign_id]=g[x.campaign_id]||new Set()).add(x.optimization_goal);
+/* 04/12: só conjuntos "quentes" (ativos, criados há <30 dias ou com entrega nos últimos 90), como a página fazia na prática
+   (a cache era calculada antes de chegarem os antigos). Conferido na Meta: MacTown [MT][LEADS] Captação Proprietários, 7 dias = 8 leads,
+   apesar de ter um conjunto antigo LEAD_GENERATION pausado desde julho. */
+function mixedCamps(){if(S._mcK===S.ent)return S._mc;const g={};for(const x of EIX().L.adset)if((x._h||S.demo)&&x.effective_status!=="DELETED"&&x.optimization_goal)(g[x.campaign_id]=g[x.campaign_id]||new Set()).add(x.optimization_goal);
   S._mc=new Set(Object.entries(g).filter(([c,v])=>v.size>1).map(([c])=>c));S._mcK=S.ent;return S._mc}
 /* conta com alguma campanha mista e com entrega no período = mista */
 function acctMixed(by,acc){const mc=mixedCamps();for(const[c,m]of Object.entries(by.campaign))if(mc.has(c)&&(m.impressions>0||m.spend>0)&&(S.ent[c]||{}).account_id===acc)return true;return false}
@@ -511,7 +514,7 @@ async function loadAll(){
   const pC=pageAll("ads_check","*").catch(()=>[]);
   S.accounts=await pageAll("ads_accounts","*");/* o período depende do fuso de cada conta */
   const [e,dr]=await Promise.all([pE,pD,loadDaily(true)]);
-  const old=S.fullEnt?S.ent:null;const ne=Object.fromEntries(e.map(x=>[x.id,x]));
+  const old=S.fullEnt?S.ent:null;const ne=Object.fromEntries(e.map(x=>(x._h=1,[x.id,x])));
   if(old)for(const id in old)if(!ne[id])ne[id]=old[id];/* já tinha tudo: mantém o resto e atualiza só as ativas/recentes */
   S.ent=ne;S.drafts=dr;
   const[,ck]=await Promise.all([loadReach(),pC]);S.check=ck;
@@ -523,7 +526,7 @@ async function loadRest(){if(S.bgEnt)return;S.bgEnt=true;
     try{const{data,error}=await S.sb.rpc("ads_ents_all");if(error)throw error;all=data||[]}
     catch(_){all=await pageAll("ads_entities","*",q=>q.order("id"));lite=false}
     const ne={...S.ent};
-    for(const x of all){const o=ne[x.id];if(lite&&o&&"thumb"in o)x.thumb=o.thumb;ne[x.id]=x}
+    for(const x of all){const o=ne[x.id];if(o){if(lite&&"thumb"in o)x.thumb=o.thumb;if(o._h)x._h=1}ne[x.id]=x}
     S.ent=ne;S.fullEnt=true;render()}
   catch(_){}finally{S.bgEnt=false}}
 const THQ=new Set();

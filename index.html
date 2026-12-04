@@ -509,7 +509,9 @@ async function pageAll(tbl,cols,mod){/* conta e puxa as páginas em paralelo (6 
 async function loadAll(){
   if(S.demo){S.accounts=S.demo.accounts;S.ent=Object.fromEntries(S.demo.entities.map(e=>[e.id,e]));S.daily=S.demo.daily;S.drafts=S.demo.drafts||[];return}
   /* 04/12: as entidades e os rascunhos não dependem das contas: pedem-se logo, em paralelo com as contas */
-  const pE=pageAll("ads_entities_hot","*",q=>q.order("id")).catch(()=>pageAll("ads_entities","*",q=>q.order("id")));
+  /* ativas/recentes num só pedido (a vista paginada recalculava a lista 6 vezes); reserva: a vista */
+  const pE=S.sb.rpc("ads_ents_hot").then(({data,error})=>{if(error)throw error;return data||[]})
+    .catch(()=>pageAll("ads_entities_hot","*",q=>q.order("id"))).catch(()=>pageAll("ads_entities","*",q=>q.order("id")));
   const pD=pageAll("ads_drafts","*",q=>q.in("state",["draft","queued","publishing","error"])).catch(()=>[]);
   const pC=pageAll("ads_check","*").catch(()=>[]);
   S.accounts=await pageAll("ads_accounts","*");/* o período depende do fuso de cada conta */
@@ -521,10 +523,11 @@ async function loadAll(){
   loadRest()}
 /* 04/12: o resto das entidades (pausadas antigas, arquivadas) num só pedido e sem miniaturas (eram 23 pedidos e 5 MB);
    as miniaturas que faltam pedem-se só para as linhas que aparecem (needThumbs) */
+const ECOLS="id,level,account_id,campaign_id,adset_id,name,status,effective_status,objective,optimization_goal,daily_budget,lifetime_budget,bid_strategy,created_time,start_time,stop_time,updated_at,post";
 async function loadRest(){if(S.bgEnt)return;S.bgEnt=true;
   try{let all,lite=true;
-    try{const{data,error}=await S.sb.rpc("ads_ents_all");if(error)throw error;all=data||[]}
-    catch(_){all=await pageAll("ads_entities","*",q=>q.order("id"));lite=false}
+    try{const{data,error}=await S.sb.rpc("ads_ents_rest");if(error)throw error;all=data||[]}
+    catch(_){all=await pageAll("ads_entities",ECOLS,q=>q.order("id"))}
     const ne={...S.ent};
     for(const x of all){const o=ne[x.id];if(o){if(lite&&"thumb"in o)x.thumb=o.thumb;if(o._h)x._h=1}ne[x.id]=x}
     S.ent=ne;S.fullEnt=true;render()}

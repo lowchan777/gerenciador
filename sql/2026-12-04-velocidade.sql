@@ -18,17 +18,29 @@ where e.effective_status = any (array['ACTIVE','IN_PROCESS','WITH_ISSUES','PENDI
 revoke all on public.ads_entities_hot from anon;
 grant select on public.ads_entities_hot to authenticated;
 
--- 2) Todas as entidades num só pedido e sem miniatura (as miniaturas eram 11 dos 16 MB).
---    A página pede as miniaturas que faltam só para as linhas que mostra.
-create or replace function public.ads_ents_all()
-returns jsonb language plpgsql stable security definer set search_path = public as $$
+-- 2) Entidades em JSON num só pedido (a vista paginada recalculava a lista em cada página de 1000).
+--    hot: com miniaturas; rest: todas, sem miniaturas (11 dos 16 MB). A página pede as miniaturas em falta só para as linhas mostradas.
+create or replace function public.ads_ents_hot()
+returns json language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
-  -- ordenado por id, como o carregamento antigo (a ordem decide o "primeiro conjunto" de campanhas sem entrega)
-  return (select coalesce(jsonb_agg(to_jsonb(e) - 'thumb' order by e.id), '[]'::jsonb) from ads_entities e);
+  return (select coalesce(json_agg(h order by h.id), '[]'::json) from ads_entities_hot h);
 end $$;
-revoke all on function public.ads_ents_all() from public, anon;
-grant execute on function public.ads_ents_all() to authenticated;
+revoke all on function public.ads_ents_hot() from public, anon;
+grant execute on function public.ads_ents_hot() to authenticated;
+
+create or replace function public.ads_ents_rest()
+returns json language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  return (select coalesce(json_agg(e order by e.id), '[]'::json) from (
+    select id, level, account_id, campaign_id, adset_id, name, status, effective_status, objective, optimization_goal,
+           daily_budget, lifetime_budget, bid_strategy, created_time, start_time, stop_time, updated_at, post
+    from ads_entities) e);
+end $$;
+revoke all on function public.ads_ents_rest() from public, anon;
+grant execute on function public.ads_ents_rest() to authenticated;
+-- (ads_ents_all, versão jsonb de 04/12, deixou de ser usada; pode ser apagada)
 
 -- 3) Período num só pedido (antes: páginas de 1000 linhas e cada página recalculava o período inteiro).
 --    Mesma função ads_period por baixo: valores iguais.

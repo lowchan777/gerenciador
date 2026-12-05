@@ -293,17 +293,20 @@ footer{border-top:1px solid var(--line);padding:40px 0 60px;font-size:14px;color
 <footer>
  <div class="wrap foot">
   <div style="display:flex;gap:12px;align-items:center"><svg width="26" height="26" style="color:#0F1112"><use href="#lg"/></svg><span class="mono">Além da Métrica · Gestão de tráfego pago</span></div>
-  <div><a href="https://crm.alemdametrica.pt" style="font-weight:600;color:#0F1112">Área de cliente (painel de leads)</a> · Além da Métrica é o nome comercial de 63.521.018 Lowchan Peterson Suzuki · CNPJ 63.521.018/0001-59 · © <span id="ano">2026</span> · <a href="/privacidade/" style="color:#6E716B">Privacidade</a> · <a href="/termos/" style="color:#6E716B">Termos</a></div>
+  <div><a href="https://crm.alemdametrica.pt" style="font-weight:600;color:#0F1112">Área de cliente (painel de leads)</a> · Além da Métrica é o nome comercial de 63.521.018 Lowchan Peterson Suzuki · CNPJ 63.521.018/0001-59 · © <span id="ano">2026</span> · <a href="/privacidade/" style="color:#6E716B">Privacidade</a> · <a href="/termos/" style="color:#6E716B">Termos</a> · <a href="#" onclick="window.ADMT&&ADMT.abrir();return false" style="color:#6E716B">Cookies</a></div>
  </div>
 </footer>
 
 <a class="fab" data-zap="Olá Lowchan! Vi o site da Além da Métrica e quero falar sobre tráfego pago." href="#" aria-label="Falar no WhatsApp"><svg style="color:#fff"><use href="#zap"/></svg></a>
 
+<script>window.ADM_TRACK={site:'alemdametrica',pixel:'925032637056035',ga4:''};</script>
+<script src="/adm-track.js" defer></script>
 <script>
 const ZAP='5535998396013';
+const T=(n,c)=>window.ADMT&&ADMT.track(n,c);
 const wa=t=>'https://wa.me/'+ZAP+'?text='+encodeURIComponent(t);
-document.querySelectorAll('[data-zap]').forEach(a=>{a.href=wa(a.dataset.zap);a.target='_blank';a.rel='noopener'});
-document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);
+document.querySelectorAll('[data-zap]').forEach(a=>{a.href=wa(a.dataset.zap);a.target='_blank';a.rel='noopener';a.addEventListener('click',()=>T('Contact',{content_name:'whatsapp',cta:a.className.includes('fab')?'flutuante':'botao'}))});
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);T('Lead',{content_name:'formulario',content_category:d.get('area')});
  window.open(wa(`Olá Lowchan! Sou ${d.get('nome')} (${d.get('area')}). ${d.get('msg')}`),'_blank')});
 document.getElementById('ano').textContent=new Date().getFullYear();
 
@@ -347,7 +350,8 @@ async function load(){
   bars($('b-obj'),d.por_objetivo,'obj',OBJ);bars($('b-set'),d.por_setor,'setor',SET);chart(d.serie);
  }catch(e){$('h-upd').textContent='sem ligação, a tentar de novo'}
 }
-load();setInterval(load,60000);setInterval(()=>{if(last)$('h-upd').textContent='atualizado '+rel(last)},20000);
+load();setInterval(load,60000);
+if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting)){T('ViewContent',{content_name:'monitor'});io.disconnect()}},{threshold:.4});io.observe($('monitor'))}setInterval(()=>{if(last)$('h-upd').textContent='atualizado '+rel(last)},20000);
 </script>
 </body>
 </html>

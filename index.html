@@ -334,15 +334,18 @@ function rangeGroups(){const accs=S.acct==="all"?S.accounts.map(a=>a.account_id)
   const out=Object.values(g).sort((x,y)=>y.accs.length-x.accs.length);if(!out.length){const[s,u]=range(S.preset);out.push({s,u,accs:[]})}return out}
 const iso=d=>d.toISOString().slice(0,10);
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-const PRESETS=[["today","Hoje"],["yesterday","Ontem"],["last_7d","Últimos 7 dias"],["last_14d","Últimos 14 dias"],["last_30d","Últimos 30 dias"],["this_month","Este mês"],["last_month","Mês passado"],["max","Máximo"]];
+const PRESETS=[["today","Hoje"],["yesterday","Ontem"],["last_7d","Últimos 7 dias"],["last_14d","Últimos 14 dias"],["last_28d","Últimos 28 dias"],["last_30d","Últimos 30 dias"],["last_90d","Últimos 90 dias"],["this_month","Este mês"],["last_month","Mês passado"],["this_year","Este ano"],["last_year","Ano passado"],["max","Máximo"]];
 function range(p,tz){const t=tzToday(tz||mainTz());let a,b=t;
   switch(p){case"today":a=t;break;case"yesterday":a=b=addD(t,-1);break;case"last_7d":a=addD(t,-7);b=addD(t,-1);break;
-  case"last_14d":a=addD(t,-14);b=addD(t,-1);break;case"last_30d":a=addD(t,-30);b=addD(t,-1);break;
+  case"last_14d":a=addD(t,-14);b=addD(t,-1);break;case"last_28d":a=addD(t,-28);b=addD(t,-1);break;case"last_30d":a=addD(t,-30);b=addD(t,-1);break;
+  case"last_90d":a=addD(t,-90);b=addD(t,-1);break;case"this_year":a=new Date(t.getFullYear(),0,1);break;
+  case"last_year":a=new Date(t.getFullYear()-1,0,1);b=new Date(t.getFullYear()-1,11,31);break;
   case"this_month":a=new Date(t.getFullYear(),t.getMonth(),1);break;
   case"last_month":a=new Date(t.getFullYear(),t.getMonth()-1,1);b=new Date(t.getFullYear(),t.getMonth(),0);break;
   case"max":a=new Date(t.getFullYear(),t.getMonth()-37,t.getDate()+1);break;default:return[S.since,S.until]}
   const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;return[f(a),f(b)]}
-const fmtD=s=>{const[y,m,d]=s.split("-");return`${+d} ${["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][m-1]}`};
+const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const fmtD=s=>{const[y,m,d]=s.split("-");return`${+d} ${MESES[m-1]}`+(+y!==new Date().getFullYear()?` ${y}`:"")};
 
 /* ---------- números ---------- */
 const nf0=new Intl.NumberFormat("pt-PT",{maximumFractionDigits:0}),nf2=new Intl.NumberFormat("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -711,10 +714,16 @@ function render(){const vk=[S.level,S.acct,S.filter,S.q,S.preset,S.since,S.until
    A página pede ao Poco (ads_detail_req, level "breakdown") os insights do período com breakdowns; o Poco lê na Meta (só leitura)
    com a mesma atribuição e o mesmo filtro de estados do sync. Os números de cada linha vêm direto da Meta (alcance incluído). */
 const BDS=[["","Nenhum"],["age","Idade"],["gender","Género"],["age,gender","Idade e género"],["country","País"],["region","Região"],
-  ["publisher_platform","Plataforma"],["publisher_platform,platform_position","Posicionamento"],["impression_device","Dispositivo"]];
+  ["publisher_platform","Plataforma"],["publisher_platform,platform_position","Posicionamento"],["impression_device","Dispositivo"],
+  ["day","Dia"],["week","Semana"],["month","Mês"]];
+/* 05/12: "Por tempo" (como no Gestor): a Meta parte o período em fatias (time_increment 1 / 7 / mensal); cada fatia com o seu alcance exato. */
+const BDT=new Set(["day","week","month"]);
 const BDV={male:"Homens",female:"Mulheres",unknown:"Desconhecido",desktop:"Computador",iphone:"iPhone",ipad:"iPad",android_smartphone:"Android (telemóvel)",android_tablet:"Android (tablet)",other:"Outro"};
 function bdKey(){if(!S.bd||S.acct==="all")return"";const[s,u]=rangeAcc(S.acct);return JSON.stringify({acc:S.acct,level:S.level,since:s,until:u,bd:S.bd})}
-function bdLbl(x){return(x.k||"").split(" · ").map(v=>BDV[v]||POS[v]||v).join(" · ")}
+function bdLbl(x){const k=x.k||"";if(BDT.has(S.bd)&&k.includes("|")){const[a,b]=k.split("|");
+    if(S.bd==="month"&&a.slice(8)==="01"&&b.slice(0,7)===a.slice(0,7)&&+b.slice(8)===new Date(+b.slice(0,4),+b.slice(5,7),0).getDate())return MESES[+a.slice(5,7)-1]+" "+a.slice(0,4);
+    return a===b?fmtD(a):fmtD(a)+" – "+fmtD(b)}
+  return k.split(" · ").map(v=>BDV[v]||POS[v]||v).join(" · ")}
 function bdWarn(){if(!S.bd)return"";const n=(BDS.find(b=>b[0]===S.bd)||[])[1];
   if(S.acct==="all")return`<div class="covw">Detalhamento por ${esc(n)}: escolha um cliente no topo (a Meta devolve o detalhamento conta a conta).</div>`;
   const d=S.bdData;if(!d||d.key!==bdKey()||d.loading)return`<div class="covw">Detalhamento por ${esc(n)}: a ler na Meta… (só leitura)</div>`;
@@ -723,11 +732,11 @@ function bdWarn(){if(!S.bd)return"";const n=(BDS.find(b=>b[0]===S.bd)||[])[1];
 function bdSub(r){const d=S.bdData;if(!S.bd||!d||d.key!==bdKey()||!d.rows)return[];
   return d.rows.filter(x=>x.id===r.id).map(x=>{const o={level:r.level,_e:{},cur:r.cur,_bd:1};for(const k of MET)o[k]=+x[k]||0;o.reach=x.reach==null?undefined:+x.reach;o.rtype=r.rtype;
     if(r.rtype&&r.rtype!=="?"){const c=IND[r.rtype]?.[0];o.results=x.res_ind===r.rtype&&x.res!=null?+x.res:c==="reach"?o.reach:c?+x[c]||0:null}else{o.rtype=r.rtype===undefined?undefined:null;o.results=null}
-    o._k=bdLbl(x);return o}).sort((a,b)=>b.spend-a.spend||b.impressions-a.impressions)}
+    o._k=bdLbl(x);o._t=x.k;return o}).sort(BDT.has(S.bd)?(a,b)=>(a._t<b._t?-1:a._t>b._t?1:0):(a,b)=>b.spend-a.spend||b.impressions-a.impressions)}
 const BDNO=new Set(["status","budget","pay","end","created"]);
 function bdRows(r,cols,showCli){return bdSub(r).map(o=>`<tr class="bd"><td class="c-chk"></td><td class="c-tog"></td><td class="c-name l"><span class="bdl" title="${esc(o._k)}">${esc(o._k)}</span></td>${showCli?"<td></td>":""}
   ${cols.map(k=>BDNO.has(k)?"<td></td>":`<td class="${COLS[k].l?"l":""}">${COLS[k].f(COLS[k].v(o),o)}</td>`).join("")}</tr>`).join("")}
-function bdCard(r){const L=bdSub(r);if(!L.length)return"";return`<div class="bdc">${L.slice(0,12).map(o=>`<div><b>${esc(o._k)}</b>: ${money(o.spend,o.cur)}${o.results!=null&&o.rtype?" · "+num(o.results)+" "+esc(indLbl(o.rtype).toLowerCase()):""}</div>`).join("")}</div>`}
+function bdCard(r){const L=bdSub(r);if(!L.length)return"";return`<div class="bdc">${(BDT.has(S.bd)?L.slice(-12):L.slice(0,12)).map(o=>`<div><b>${esc(o._k)}</b>: ${money(o.spend,o.cur)}${o.results!=null&&o.rtype?" · "+num(o.results)+" "+esc(indLbl(o.rtype).toLowerCase()):""}</div>`).join("")}</div>`}
 async function loadBd(force){const key=bdKey();if(!key){S.bdData=null;return}if(S.bdData&&S.bdData.key===key&&S.bdData.loading)return;
   S.bdData={key,loading:true};if(S.demo){S.bdData={key,rows:[],at:new Date().toISOString()};return}
   try{let r=null;
@@ -740,7 +749,8 @@ async function loadBd(force){const key=bdKey();if(!key){S.bdData=null;return}if(
     if(bdKey()===key)S.bdData={key,rows:r.data||[],at:r.done_at}}
   catch(e){if(bdKey()===key)S.bdData={key,err:e.message||String(e)}}
   if(bdKey()===key)render()}
-function bdMenu(){$("#bdMenu").innerHTML=`<div class="sub">Detalhamento</div>`+BDS.map(([k,n])=>`<div class="it ${S.bd===k?"on":""}" data-bd="${k}">${n}</div>`).join("")+
+function bdMenu(){const it=([k,n])=>`<div class="it ${S.bd===k?"on":""}" data-bd="${k}">${n}</div>`;
+  $("#bdMenu").innerHTML=`<div class="sub">Detalhamento</div>`+BDS.filter(b=>!BDT.has(b[0])).map(it).join("")+`<hr><div class="sub">Por tempo</div>`+BDS.filter(b=>BDT.has(b[0])).map(it).join("")+
   `<hr><div class="sub" style="white-space:normal;max-width:240px">Lido na Meta para o cliente e o período escolhidos, ao nível do separador aberto.</div>`}
 
 /* ---------- 30/11 Painel €/seguidor por post (base do POP das campanhas de seguidores: 1 post = 1 conjunto) ----------
@@ -918,7 +928,7 @@ function colItems(cl,q){q=(q||"").toLowerCase().normalize("NFD").replace(/[\u030
   const out=ord.filter(g=>by[g]).map(g=>`<div class="sub" style="padding-top:8px">${g}</div>`+by[g].map(([k,c])=>`<label class="it" title="${esc(c.tip||"")}"><input type="checkbox" data-cc="${k}" ${cl.includes(k)?"checked":""}> ${c.t}</label>`).join("")).join("");
   return out||`<div class="it muted">Nada encontrado</div>`}
 function dateMenu(){const m=$("#dateMenu");const[s,u]=range(S.preset);
-  m.innerHTML=PRESETS.map(([k,n])=>`<div class="it ${S.preset===k?"on":""}" data-p="${k}">${n}</div>`).join("")+`<hr><div class="sub">Personalizado</div><div class="dates"><input type="date" id="d1" value="${s}"><input type="date" id="d2" value="${u}"></div><div class="it" style="justify-content:center"><button class="btn primary" id="dApply">Aplicar</button></div>`}
+  m.innerHTML=PRESETS.map(([k,n])=>`<div class="it ${S.preset===k?"on":""}" data-p="${k}">${n}</div>`).join("")+`<hr><div class="sub">Personalizado</div><div class="dates"><input type="date" id="d1" value="${s}" min="${range("max")[0]}" max="${range("today")[1]}"><input type="date" id="d2" value="${u}" min="${range("max")[0]}" max="${range("today")[1]}"></div><div class="it" style="justify-content:center"><button class="btn primary" id="dApply">Aplicar</button></div>`}
 function closeMenus(){$$(".menu").forEach(m=>m.classList.add("hide"))}
 
 /* ---------- rascunhos ---------- */
